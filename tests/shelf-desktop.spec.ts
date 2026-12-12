@@ -147,6 +147,21 @@ test(
     const startX = box.x + box.width * 0.62;
     const y = box.y + box.height * 0.45;
 
+    // A busy runner can miss most of the coast before mouse.up() resolves.
+    // Capture the release in the browser, before the first inertia frame.
+    const coast = await track.evaluateHandle((element) => {
+      const left = () => element.getBoundingClientRect().left;
+      let releaseX: number | undefined;
+      document.addEventListener(
+        "pointerup",
+        () => {
+          releaseX = left();
+        },
+        { capture: true, once: true },
+      );
+      return () => (releaseX === undefined ? 0 : releaseX - left());
+    });
+
     await page.mouse.move(startX, y);
     await page.mouse.down();
     for (let step = 1; step <= 12; step += 1) {
@@ -155,11 +170,10 @@ test(
     }
     await page.mouse.up();
 
-    const releasePosition = (await track.boundingBox())!.x;
-    await page.waitForTimeout(260);
-    const coastPosition = (await track.boundingBox())!.x;
-
-    expect(Math.abs(coastPosition - releasePosition)).toBeGreaterThan(1);
+    await expect
+      .poll(() => coast.evaluate((distance) => distance()))
+      .toBeGreaterThan(1);
+    await coast.dispose();
   },
 );
 
