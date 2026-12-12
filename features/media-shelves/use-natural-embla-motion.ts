@@ -266,10 +266,9 @@ export function useNaturalEmblaMotion(
         return;
       }
 
-      const idleTime = Math.max(
-        0,
-        ownerWindow.performance.now() - completedMotion.lastTime,
-      );
+      // Only time the user held still should damp the release. A busy main
+      // thread can dispatch pointerup well after the user lifted their hand.
+      const idleTime = Math.max(0, event.timeStamp - completedMotion.lastTime);
       const releaseVelocity =
         completedMotion.velocity *
         Math.exp(-KINETICS.dampingPerMillisecond * idleTime);

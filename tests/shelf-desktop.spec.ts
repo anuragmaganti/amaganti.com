@@ -138,44 +138,74 @@ test(
   },
 );
 
-test(
-  "lets a slow shelf release coast without a low-speed dead zone",
-  { tag: "@desktop" },
-  async ({ page }) => {
-    const { box, track } = await openBookShelf(page, "no-preference");
+for (const holdMs of [0, 1000]) {
+  test(
+    holdMs
+      ? "holding the shelf still before release stops the coast"
+      : "a slow drag coasts even when the browser processes its release late",
+    { tag: "@desktop" },
+    async ({ page }) => {
+      const { box, track } = await openBookShelf(page, "no-preference");
+      const startX = Math.round(box.x + box.width * 0.62);
+      const y = Math.round(box.y + box.height * 0.45);
 
-    const startX = box.x + box.width * 0.62;
-    const y = box.y + box.height * 0.45;
-
-    // A busy runner can miss most of the coast before mouse.up() resolves.
-    // Capture the release in the browser, before the first inertia frame.
-    const coast = await track.evaluateHandle((element) => {
-      const left = () => element.getBoundingClientRect().left;
-      let releaseX: number | undefined;
-      document.addEventListener(
-        "pointerup",
-        () => {
-          releaseX = left();
-        },
-        { capture: true, once: true },
+      // Replay a 48 px drag at a known speed independent of the runner.
+      // Leave room after navigation for every event, including the queue delay.
+      const steps = 12;
+      const intervalMs = 70;
+      const queueMs = 600;
+      const historyMs = steps * intervalMs + holdMs + queueMs;
+      await page.waitForFunction(
+        (duration) => performance.now() > duration,
+        historyMs,
       );
-      return () => (releaseX === undefined ? 0 : releaseX - left());
-    });
-
-    await page.mouse.move(startX, y);
-    await page.mouse.down();
-    for (let step = 1; step <= 12; step += 1) {
-      await page.waitForTimeout(70);
-      await page.mouse.move(startX - step * 4, y);
-    }
-    await page.mouse.up();
-
-    await expect
-      .poll(() => coast.evaluate((distance) => distance()))
-      .toBeGreaterThan(1);
-    await coast.dispose();
-  },
-);
+      const start = Date.now() - historyMs;
+      const session = await page.context().newCDPSession(page);
+      const send = (
+        type: "mousePressed" | "mouseMoved" | "mouseReleased",
+        step: number,
+      ) =>
+        session.send("Input.dispatchMouseEvent", {
+          type,
+          button: "left",
+          buttons: type === "mouseReleased" ? 0 : 1,
+          x: startX - step * 4,
+          y,
+          timestamp:
+            (start +
+              step * intervalMs +
+              (type === "mouseReleased" ? holdMs : 0)) /
+            1000,
+        });
+      const left = () =>
+        track.evaluate((element) => element.getBoundingClientRect().left);
+      try {
+        const before = await left();
+        await send("mousePressed", 0);
+        for (let step = 1; step <= steps; step++) {
+          await send("mouseMoved", step);
+        }
+        const release = await left();
+        expect(before - release).toBeCloseTo(48, 0);
+        await send("mouseReleased", steps);
+        if (holdMs) {
+          await track.evaluate(async () => {
+            for (let i = 0; i < 8; i++) {
+              await new Promise(requestAnimationFrame);
+            }
+          });
+          expect(await left()).toBeCloseTo(release, 1);
+        } else {
+          await expect
+            .poll(async () => release - (await left()))
+            .toBeGreaterThan(1);
+        }
+      } finally {
+        await session.detach();
+      }
+    },
+  );
+}
 
 test(
   "maps tiny shelf pointer and wheel deltas directly to the rail",
