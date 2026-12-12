@@ -1,54 +1,42 @@
 import { defineConfig } from "@playwright/test";
 
-const isCi = Boolean(process.env.CI);
-const contractTestFiles = [
-  "**/floating-project-layout.spec.ts",
-  "**/floating-project-simulation.spec.ts",
-  "**/gpu-particle-textures.spec.ts",
-  "**/media-catalog.spec.ts",
-  "**/particle-obstacle.spec.ts",
-  "**/pointer-particle-interaction.spec.ts",
-  "**/scene-engine.spec.ts",
-];
+const isCI = Boolean(process.env.CI);
+const baseURL = "http://127.0.0.1:3100";
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: "**/unit/**",
   snapshotPathTemplate:
     "{testDir}/{testFilePath}-snapshots/{arg}-{projectName}{ext}",
   fullyParallel: true,
-  forbidOnly: isCi,
-  retries: isCi ? 2 : 0,
-  reporter: isCi ? "github" : "list",
+  forbidOnly: isCI,
+  workers: isCI ? 2 : 3,
+  reporter: isCI ? "github" : "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL,
     colorScheme: "dark",
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: !isCi,
+    command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
+    url: baseURL,
     timeout: 120_000,
   },
   projects: [
     {
-      name: "contracts",
-      testMatch: contractTestFiles,
-    },
-    {
       name: "desktop",
-      testIgnore: contractTestFiles,
+      grepInvert: /@mobile|@compact/,
       use: { viewport: { width: 1440, height: 900 } },
     },
     {
       name: "tablet",
-      testIgnore: contractTestFiles,
+      grepInvert: /@desktop|@mobile/,
       use: { viewport: { width: 768, height: 900 } },
     },
     {
       name: "mobile",
-      testIgnore: contractTestFiles,
+      grepInvert: /@desktop/,
       use: {
         hasTouch: true,
         isMobile: true,

@@ -1,20 +1,23 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  FLOATING_PROJECT_SIMULATION,
-  resolveFloatingProjectPhysicsSteps,
-} from "../features/floating-projects/simulation";
-import { createFloatingProjectWorld } from "../features/floating-projects/physics-world";
-import { measureProjectLayout } from "../features/floating-projects/layout";
-import { floatingProjectCardRoles, getFloatingProjectCardScale } from "../features/floating-projects/config";
-import {
-  createParticleObstacleScreenFrame,
-  writeParticleObstacleGeometry,
-} from "../lib/particle-obstacle-geometry";
+  floatingProjectCardRoles,
+  getFloatingProjectCardScale,
+} from "@/features/floating-projects/config";
 import {
   createProjectImageSizingVariables,
   getProjectImageTargetArea,
-} from "../features/floating-projects/image-sizing";
+} from "@/features/floating-projects/image-sizing";
+import { measureProjectLayout } from "@/features/floating-projects/layout";
+import { createFloatingProjectWorld } from "@/features/floating-projects/physics-world";
+import {
+  FLOATING_PROJECT_SIMULATION,
+  resolveFloatingProjectPhysicsSteps,
+} from "@/features/floating-projects/simulation";
+import {
+  createParticleObstacleScreenFrame,
+  writeParticleObstacleGeometry,
+} from "@/lib/particle-obstacle-geometry";
 import {
   batchParticleObstacleUpdates,
   getParticleObstacleSnapshot,
@@ -22,7 +25,7 @@ import {
   registerParticleObstacle,
   subscribeParticleObstacle,
   unregisterParticleObstacle,
-} from "../lib/particle-obstacle-store";
+} from "@/lib/particle-obstacle-store";
 
 test.describe("floating project simulation", () => {
   test("scales every floating card down ten percent only on mobile", () => {
@@ -251,11 +254,12 @@ test("fast sweeps, nudges and resizes never cross a card or wall", () => {
       for (const role of floatingProjectCardRoles) {
         const drag = world.beginDrag(role, { x: 0, y: 0 })!;
         for (let i = 0; i < 300; i++) {
-          if (i < 180)
+          if (i < 180) {
             world.updateDrag(drag, {
               x: Math.cos(i * 0.17) * width,
               y: Math.sin(i * 0.31) * height,
             });
+          }
           if (i === 180) world.endDrag(drag);
           if (i > 240) world.nudge(role, 36, -36);
           world.step(i * 10, [1000 / 120, 1000 / 60, 50, 90][i % 4]);

@@ -1,19 +1,25 @@
 {
   "name": "personal-website",
   "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "test": "npm run test:e2e",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "next typegen && tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "playwright test --config tests/unit/playwright.config.ts",
     "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots",
+    "test:e2e:update": "playwright test tests/visual.spec.ts --update-snapshots=changed",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
     "benchmark:particles": "npm run build && node scripts/benchmark-particles.mjs",
     "media:sync": "tsx scripts/sync-media-artwork.ts",
-    "point-cloud:convert": "node scripts/convert-point-cloud.mjs",
-    "check": "npm run lint && npm run typecheck && npm run test:e2e && npm run build"
+    "point-cloud:convert": "node scripts/convert-point-cloud.mjs"
   },
   "dependencies": {
     "@fontsource/instrument-sans": "^5.2.8",
@@ -23,7 +29,7 @@
     "embla-carousel": "^8.6.0",
     "embla-carousel-react": "^8.6.0",
     "motion": "12.37.0",
-    "next": "16.2.11",
+    "next": "16.5.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "three": "0.182.0"
@@ -35,14 +41,14 @@
     "@types/react-dom": "19.2.3",
     "@types/three": "0.182.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.2.11",
-    "sharp": "^0.34.5",
+    "eslint-config-next": "16.5.1",
+    "prettier": "3.8.1",
+    "sharp": "0.35.6",
     "tsx": "^4.23.1",
     "typescript": "5.9.3"
   },
   "overrides": {
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
-    "postcss": "8.5.19"
+    "@types/react": "$@types/react",
+    "@types/react-dom": "$@types/react-dom"
   }
 }

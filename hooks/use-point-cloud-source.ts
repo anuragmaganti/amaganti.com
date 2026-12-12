@@ -31,7 +31,9 @@ export function usePointCloudSource(maxPoints: number) {
       });
     };
 
-    void fetch(particleVisualConfig.headAsset.path, { signal: controller.signal })
+    void fetch(particleVisualConfig.headAsset.path, {
+      signal: controller.signal,
+    })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`Point cloud request failed with ${response.status}`);
@@ -44,7 +46,10 @@ export function usePointCloudSource(maxPoints: number) {
       })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
-          console.warn("Falling back to the generated face point cloud.", error);
+          console.warn(
+            "Falling back to the generated face point cloud.",
+            error,
+          );
         }
       });
 

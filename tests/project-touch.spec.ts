@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { projects, type ProjectEntry } from "../config/projects";
+import { projects, type ProjectEntry } from "@/config/projects";
+
 import { openPortfolio, scrollToSection } from "./helpers";
 
 const example = (projects as readonly ProjectEntry[]).find(
@@ -37,11 +38,7 @@ async function startTouchTest(page: Page, slug = example.slug) {
   };
 }
 
-test.describe("mobile project gestures", () => {
-  test.beforeEach(({}, info) => {
-    test.skip(info.project.name !== "mobile");
-  });
-
+test.describe("mobile project gestures", { tag: "@mobile" }, () => {
   test("the touch hint appears with the Projects title and clears before the cards", async ({
     page,
   }) => {
@@ -69,8 +66,9 @@ test.describe("mobile project gestures", () => {
         const { x, y } = await center(selector);
         const before = await scroll();
         await send("touchStart", { x, y });
-        for (let i = 1; i <= 5; i++)
+        for (let i = 1; i <= 5; i++) {
           await send("touchMove", { x: x + 10 * i, y: y - 15 * i });
+        }
         // Pausing while reading must not take over an existing scroll.
         await page.waitForTimeout(300);
         await expect(drag).toHaveCount(0);

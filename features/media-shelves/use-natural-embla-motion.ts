@@ -61,11 +61,7 @@ function settleAtRenderedPosition(engine: EngineType) {
   engine.previousLocation.set(renderedPosition);
   engine.offsetLocation.set(renderedPosition);
   engine.target.set(renderedPosition);
-  engine.scrollBody
-    .useDuration(0)
-    .seek()
-    .useBaseDuration()
-    .useBaseFriction();
+  engine.scrollBody.useDuration(0).seek().useBaseDuration().useBaseFriction();
 }
 
 function moveEngine(engine: EngineType, distance: number) {
@@ -92,8 +88,7 @@ function integrateVelocity(velocity: number, elapsed: number) {
   const decay = Math.exp(-KINETICS.dampingPerMillisecond * elapsed);
 
   return {
-    distance:
-      (velocity * (1 - decay)) / KINETICS.dampingPerMillisecond,
+    distance: (velocity * (1 - decay)) / KINETICS.dampingPerMillisecond,
     velocity: velocity * decay,
   };
 }
@@ -150,10 +145,7 @@ export function useNaturalEmblaMotion(
       stopInertia();
       settleAtRenderedPosition(engine);
 
-      if (
-        reducedMotion ||
-        Math.abs(initialVelocity) < KINETICS.stopVelocity
-      ) {
+      if (reducedMotion || Math.abs(initialVelocity) < KINETICS.stopVelocity) {
         engine.eventHandler.emit("settle");
         return;
       }
@@ -222,8 +214,7 @@ export function useNaturalEmblaMotion(
         const totalY = sample.clientY - pointerMotion.startY;
 
         if (
-          Math.max(Math.abs(totalX), Math.abs(totalY)) <
-          POINTER_AXIS_THRESHOLD
+          Math.max(Math.abs(totalX), Math.abs(totalY)) < POINTER_AXIS_THRESHOLD
         ) {
           return;
         }

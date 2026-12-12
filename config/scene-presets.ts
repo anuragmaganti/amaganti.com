@@ -33,9 +33,7 @@ export type ScenePresetId = StaticScenePresetId | ProjectScenePresetId;
 const ABOUT_TEXT_COMPOSITION_SCALE = 0.84;
 const PROJECTS_TEXT_COMPOSITION_SCALE = 0.86;
 const PROJECT_FIELD_ROTATION: SceneCloudState["rotation"] = [
-  -0.04,
-  -0.12,
-  0.02,
+  -0.04, -0.12, 0.02,
 ];
 
 function createScenePreset(
@@ -122,7 +120,7 @@ const projectsHeroPreset = createScenePreset(
   },
 );
 
-export const projectScenePresets: Record<ProjectFieldPresetId, ScenePreset> = {
+const projectScenePresets: Record<ProjectFieldPresetId, ScenePreset> = {
   "contour-sheet": createScenePreset(
     { position: [0.02, 0.02, 4.62], target: [0, 0.03, 0], fov: 36 },
     {
@@ -170,7 +168,9 @@ export const projectScenePresets: Record<ProjectFieldPresetId, ScenePreset> = {
 const finalProject = projects.at(-1);
 
 if (!finalProject) {
-  throw new Error("At least one project is required to build the scene presets.");
+  throw new Error(
+    "At least one project is required to build the scene presets.",
+  );
 }
 
 const skillsAmbientPreset = extendScenePreset(

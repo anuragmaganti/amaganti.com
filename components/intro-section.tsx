@@ -1,6 +1,5 @@
 "use client";
 
-import type { MotionValue } from "motion";
 import { motion, useTransform } from "motion/react";
 import {
   Fragment,
@@ -11,14 +10,17 @@ import {
   useState,
 } from "react";
 
-import { getSectionTimelineAttributes } from "@/components/portfolio-section-frame";
-import type { SectionDefinition } from "@/config/sections";
+import {
+  PortfolioSectionFrame,
+  type SectionProps,
+} from "@/components/portfolio-section-frame";
 import { introContent } from "@/config/site";
 import { TOUCH_PRIMARY_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { getTimelineProgressPoint } from "@/lib/scene-timeline";
-import type { SceneTimeline } from "@/lib/scene-types";
 
-export const INTRO_LOAD_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const INTRO_LOAD_EASE: [number, number, number, number] = [
+  0.22, 1, 0.36, 1,
+];
 const INTRO_TEXT_REVEAL_DURATION = 1.12;
 const INTRO_TEXT_FADE_DURATION = 0.54;
 const INTRO_TEXT_MOVE_DELAY = 0.62;
@@ -40,10 +42,7 @@ type IntroCopyContentProps = {
     className: string;
     children: ReactNode;
   }) => ReactNode;
-  renderNote?: (props: {
-    className: string;
-    children: ReactNode;
-  }) => ReactNode;
+  renderNote?: (props: { className: string; children: ReactNode }) => ReactNode;
 };
 
 type IntroCopyAlignmentOffsets = {
@@ -99,7 +98,8 @@ function getIntroLineOffsets(block: HTMLElement) {
     block.querySelectorAll<HTMLElement>("[data-intro-token]"),
   );
   const offsets = Array<number>(tokens.length).fill(0);
-  const lines: { top: number; tokens: { index: number; rect: DOMRect }[] }[] = [];
+  const lines: { top: number; tokens: { index: number; rect: DOMRect }[] }[] =
+    [];
 
   tokens.forEach((token, index) => {
     const rect = token.getBoundingClientRect();
@@ -146,11 +146,13 @@ function IntroCopyContent({
   renderSubtitle,
   renderNote,
 }: IntroCopyContentProps) {
-  const titleChildren = [introContent.greeting, introContent.name].map((line, index) => (
-    <IntroCopyToken key={line} initialX={alignmentOffsets?.title[index]}>
-      {line}
-    </IntroCopyToken>
-  ));
+  const titleChildren = [introContent.greeting, introContent.name].map(
+    (line, index) => (
+      <IntroCopyToken key={line} initialX={alignmentOffsets?.title[index]}>
+        {line}
+      </IntroCopyToken>
+    ),
+  );
   const subtitleChildren = renderIntroWordTokens(
     introContent.summary,
     alignmentOffsets?.subtitle,
@@ -193,15 +195,7 @@ function IntroCopyContent({
   );
 }
 
-export function IntroSection({
-  progress,
-  section,
-  timeline,
-}: {
-  progress: MotionValue<number>;
-  section: SectionDefinition;
-  timeline: SceneTimeline;
-}) {
+export function IntroSection({ progress, section, timeline }: SectionProps) {
   const touchPrimary = useMediaQuery(TOUCH_PRIMARY_QUERY);
   const stageRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -296,11 +290,7 @@ export function IntroSection({
   }, [touchPrimary]);
 
   return (
-    <section
-      id={section.id}
-      className="scroll-section scroll-section--intro"
-      {...getSectionTimelineAttributes(section, timeline)}
-    >
+    <PortfolioSectionFrame section={section} timeline={timeline}>
       <div className="section-sticky section-sticky--intro">
         <div className="intro-stage" ref={stageRef}>
           {touchPrimary || !introLoadState.ready ? (
@@ -423,6 +413,6 @@ export function IntroSection({
           ) : null}
         </div>
       </div>
-    </section>
+    </PortfolioSectionFrame>
   );
 }

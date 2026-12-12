@@ -3,6 +3,7 @@
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useLayoutEffect } from "react";
 
+import { attachCardGestures } from "@/features/floating-projects/card-gestures";
 import {
   floatingProjectCardRoles,
   getFloatingProjectCardScale,
@@ -10,13 +11,12 @@ import {
   type FloatingProjectCardRole,
   type FloatingProjectLayoutPresetId,
 } from "@/features/floating-projects/config";
-import { measureProjectLayout } from "@/features/floating-projects/layout";
 import { createFloatingProjectFrameRenderer } from "@/features/floating-projects/frame-renderer";
-import { attachCardGestures } from "@/features/floating-projects/card-gestures";
+import { measureProjectLayout } from "@/features/floating-projects/layout";
 import { createFloatingProjectWorld } from "@/features/floating-projects/physics-world";
 import {
   registerSceneFrameTask,
-  SCENE_FRAME_PRIORITY,
+  type SceneFrameState,
   type SceneFrameTaskController,
 } from "@/lib/scene-frame-scheduler";
 import { observeViewportProximity } from "@/lib/viewport-proximity";
@@ -73,7 +73,7 @@ export function useFloatingProjectStage({
       world.rebuild({ width, height }, cardSizes, layoutPreset, layout);
     };
 
-    const runFrame = (frame: Parameters<typeof renderer.render>[1]) => {
+    const runFrame = (frame: SceneFrameState) => {
       if (isDestroyed) return;
 
       const rebuilding = buildPending;
@@ -93,7 +93,7 @@ export function useFloatingProjectStage({
     };
 
     frameTask = registerSceneFrameTask(runFrame, {
-      priority: SCENE_FRAME_PRIORITY.projectPhysics,
+      phase: "update",
       runOnScroll: true,
       runOnResize: true,
     });
@@ -101,7 +101,7 @@ export function useFloatingProjectStage({
     function requestFrame() {
       if (!isNearViewport || isDestroyed) return;
 
-      if (isVisible && !isDestroyed) frameTask?.setContinuous(true);
+      if (isVisible) frameTask?.setContinuous(true);
       frameTask?.request();
     }
     const scheduleBuild = () => {

@@ -70,7 +70,7 @@ function ProjectVideo({
       aria-label={video.label}
       onError={onError}
     >
-      <source src={video.src} type="video/mp4" />
+      <source src={video.src} type="video/mp4" onError={onError} />
       <a href={video.src}>{video.label}</a>
     </video>
   );

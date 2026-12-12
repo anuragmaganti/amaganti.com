@@ -1,23 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { particleVisualConfig } from "@/config/visual";
-
-export type PointCloudQualityProfile = {
-  noiseMultiplier: number;
-  textHaloMultiplier: number;
-};
-
-export function usePointCloudQualityProfile(reducedMotion: boolean) {
-  return useMemo<PointCloudQualityProfile>(
-    () =>
-      reducedMotion
-        ? particleVisualConfig.quality.reducedMotion
-        : particleVisualConfig.quality.standard,
-    [reducedMotion],
-  );
-}
+import { TOUCH_PRIMARY_QUERY } from "@/hooks/use-media-query";
+import { resolveScenePixelRatio } from "@/lib/scene-resolution";
 
 export function useIsDarkTheme() {
   const [isDarkTheme, setIsDarkTheme] = useState(
@@ -47,35 +33,12 @@ export function useIsDarkTheme() {
   return isDarkTheme;
 }
 
-export function resolveScenePixelRatio(
-  devicePixelRatio: number,
-  coarsePointer: boolean,
-  width: number,
-  height: number,
-) {
-  const validDevicePixelRatio =
-    Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
-      ? devicePixelRatio
-      : 1;
-
-  const { maxCoarsePointerDpr, maxTouchPixels, maxDesktopPixels } =
-    particleVisualConfig.rendering;
-  const pixels = coarsePointer ? maxTouchPixels : maxDesktopPixels;
-  return Math.min(
-    validDevicePixelRatio,
-    coarsePointer ? maxCoarsePointerDpr : Infinity,
-    Math.max(1, Math.sqrt(pixels / Math.max(1, width * height))),
-  );
-}
-
 export function useScenePixelRatio() {
   const [scenePixelRatio, setScenePixelRatio] = useState(1);
 
   useEffect(() => {
     let resolutionQuery: MediaQueryList | null = null;
-    const coarsePointerQuery = window.matchMedia(
-      "(hover: none) and (pointer: coarse)",
-    );
+    const coarsePointerQuery = window.matchMedia(TOUCH_PRIMARY_QUERY);
 
     const updateScenePixelRatio = () => {
       const devicePixelRatio = window.devicePixelRatio || 1;
@@ -86,16 +49,9 @@ export function useScenePixelRatio() {
         window.innerHeight,
       );
 
-      setScenePixelRatio((currentScenePixelRatio) =>
-        currentScenePixelRatio === nextScenePixelRatio
-          ? currentScenePixelRatio
-          : nextScenePixelRatio,
-      );
+      setScenePixelRatio(nextScenePixelRatio);
 
-      resolutionQuery?.removeEventListener(
-        "change",
-        updateScenePixelRatio,
-      );
+      resolutionQuery?.removeEventListener("change", updateScenePixelRatio);
       resolutionQuery = window.matchMedia(
         `(resolution: ${devicePixelRatio}dppx)`,
       );
@@ -110,14 +66,8 @@ export function useScenePixelRatio() {
 
     return () => {
       window.removeEventListener("resize", updateScenePixelRatio);
-      coarsePointerQuery.removeEventListener(
-        "change",
-        updateScenePixelRatio,
-      );
-      resolutionQuery?.removeEventListener(
-        "change",
-        updateScenePixelRatio,
-      );
+      coarsePointerQuery.removeEventListener("change", updateScenePixelRatio);
+      resolutionQuery?.removeEventListener("change", updateScenePixelRatio);
     };
   }, []);
 

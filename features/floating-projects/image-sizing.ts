@@ -1,4 +1,4 @@
-export type ProjectImageSizingVariables = {
+type ProjectImageSizingVariables = {
   "--project-image-aspect-ratio": string;
   "--project-image-width-wide": string;
   "--project-image-width-desktop": string;

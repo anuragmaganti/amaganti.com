@@ -1,8 +1,9 @@
 import type { ParticleObstacleRuntime } from "@/lib/particle-obstacle-field";
-import type { PointCloudShape } from "@/lib/scene-types";
+import type { PointCloudShape, SampledScene } from "@/lib/scene-types";
 
 export type SceneDiagnostics = {
   frameCount: number;
+  progress: number;
   currentPhaseKey: string;
   nextPhaseKey: string;
   currentShape: PointCloudShape;
@@ -17,6 +18,7 @@ export type SceneDiagnostics = {
 
 declare global {
   interface Window {
+    __portfolioParticleBackendPreference?: "auto" | "cpu" | "gpu";
     __portfolioSceneDiagnostics?: SceneDiagnostics;
   }
 }
@@ -24,6 +26,7 @@ declare global {
 export function createSceneDiagnostics(): SceneDiagnostics {
   return {
     frameCount: 0,
+    progress: 0,
     currentPhaseKey: "",
     nextPhaseKey: "",
     currentShape: "face",
@@ -49,25 +52,22 @@ export function exposeSceneDiagnostics(diagnostics: SceneDiagnostics) {
 
 export function updateSceneDiagnostics(
   diagnostics: SceneDiagnostics,
-  currentPhaseKey: string,
-  nextPhaseKey: string,
-  currentShape: PointCloudShape,
-  nextShape: PointCloudShape,
-  mix: number,
+  phase: SampledScene,
+  progress: number,
   pointerPresence: number,
   pressureRippleCount: number,
-  obstacleFlow: number,
   obstacleFields: ParticleObstacleRuntime[],
 ) {
   diagnostics.frameCount += 1;
-  diagnostics.currentPhaseKey = currentPhaseKey;
-  diagnostics.nextPhaseKey = nextPhaseKey;
-  diagnostics.currentShape = currentShape;
-  diagnostics.nextShape = nextShape;
-  diagnostics.mix = mix;
+  diagnostics.progress = progress;
+  diagnostics.currentPhaseKey = phase.current.key;
+  diagnostics.nextPhaseKey = phase.next.key;
+  diagnostics.currentShape = phase.current.cloud.shape;
+  diagnostics.nextShape = phase.next.cloud.shape;
+  diagnostics.mix = phase.mix;
   diagnostics.pointerPresence = pointerPresence;
   diagnostics.pressureRippleCount = pressureRippleCount;
-  diagnostics.obstacleFlow = obstacleFlow;
+  diagnostics.obstacleFlow = phase.cloud.obstacleFlow;
   diagnostics.obstacleIds.length = obstacleFields.length;
   diagnostics.obstacleStrengths.length = obstacleFields.length;
 

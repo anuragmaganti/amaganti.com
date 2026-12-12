@@ -1,5 +1,6 @@
 import * as THREE from "three";
 
+import { clamp, lerp } from "@/lib/math";
 import type {
   SampledScene,
   SceneCloudState,
@@ -41,7 +42,7 @@ export type OutroContactFrame = {
   bottomInset: number;
 };
 
-export type CloudLayoutResources = {
+type CloudLayoutResources = {
   bounds: THREE.Box3;
   boundsCenter: THREE.Vector3;
   corner: THREE.Vector3;
@@ -49,6 +50,7 @@ export type CloudLayoutResources = {
   referenceFrame: ScreenFrame;
   currentFramePoint: THREE.Vector3;
   targetFramePoint: THREE.Vector3;
+  targetCenter: THREE.Vector2;
   referenceCamera: THREE.PerspectiveCamera;
   referenceCameraTarget: THREE.Vector3;
   referenceCloud: THREE.Object3D;
@@ -64,6 +66,7 @@ export function createCloudLayoutResources(): CloudLayoutResources {
     referenceFrame: createScreenFrame(),
     currentFramePoint: new THREE.Vector3(),
     targetFramePoint: new THREE.Vector3(),
+    targetCenter: new THREE.Vector2(),
     referenceCamera: new THREE.PerspectiveCamera(),
     referenceCameraTarget: new THREE.Vector3(),
     referenceCloud: new THREE.Object3D(),
@@ -101,43 +104,43 @@ export function createPositionBounds(positions: Float32Array) {
       new THREE.Vector3(0.001, 0.001, 0.001),
     );
   }
-
-  bounds.min.set(
-    Number.POSITIVE_INFINITY,
-    Number.POSITIVE_INFINITY,
-    Number.POSITIVE_INFINITY,
-  );
-  bounds.max.set(
-    Number.NEGATIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-  );
-
-  for (let index = 0; index < positions.length; index += 3) {
-    bounds.min.x = Math.min(bounds.min.x, positions[index]);
-    bounds.min.y = Math.min(bounds.min.y, positions[index + 1]);
-    bounds.min.z = Math.min(bounds.min.z, positions[index + 2]);
-    bounds.max.x = Math.max(bounds.max.x, positions[index]);
-    bounds.max.y = Math.max(bounds.max.y, positions[index + 1]);
-    bounds.max.z = Math.max(bounds.max.z, positions[index + 2]);
-  }
-
-  return bounds;
+  return bounds.setFromArray(positions);
 }
 
-export function applyViewportCloudLayout(
-  cloud: THREE.Points,
-  camera: THREE.PerspectiveCamera,
-  phaseState: SampledScene,
-  blend: number,
-  boundsFrom: THREE.Box3,
-  boundsTo: THREE.Box3,
-  viewportWidth: number,
-  viewportHeight: number,
-  introCopyFrame: IntroCopyFrame | null,
-  resources: CloudLayoutResources,
-  outroContactFrame: OutroContactFrame | null = null,
-) {
+type LayoutInput = {
+  cloud: THREE.Points;
+  camera: THREE.PerspectiveCamera;
+  phaseState: SampledScene;
+  blend: number;
+  boundsFrom: THREE.Box3;
+  boundsTo: THREE.Box3;
+  viewportWidth: number;
+  viewportHeight: number;
+  introCopyFrame: IntroCopyFrame | null;
+  outroContactFrame: OutroContactFrame | null;
+  resources: CloudLayoutResources;
+};
+
+function isAbout(key: string) {
+  return (
+    key === "about-transform" ||
+    key === "about-reading" ||
+    key === "about-title"
+  );
+}
+
+export function applyViewportCloudLayout(input: LayoutInput) {
+  const {
+    cloud,
+    phaseState,
+    blend,
+    viewportWidth,
+    viewportHeight,
+    introCopyFrame,
+    outroContactFrame,
+    resources,
+  } = input;
+  const { cache, targetCenter } = resources;
   const frameWeight = lerp(
     getViewportFrameWeight(phaseState.current.cloud.viewportFrame),
     getViewportFrameWeight(phaseState.next.cloud.viewportFrame),
@@ -151,6 +154,104 @@ export function applyViewportCloudLayout(
   }
 
   cloud.updateMatrixWorld();
+  if (restoreCachedLayout(input)) return cache.layoutScale;
+
+  let layoutScale = fitReferenceFrame(input, frameWeight);
+  const introPhaseWeight = lerp(
+    phaseState.current.key === "intro" ? 1 : 0,
+    phaseState.next.key === "intro" ? 1 : 0,
+    blend,
+  );
+  const outroPhaseWeight = lerp(
+    phaseState.current.key === "contact" ? 1 : 0,
+    phaseState.next.key === "contact" ? 1 : 0,
+    blend,
+  );
+  const mobileViewportWeight =
+    viewportWidth <= MOBILE_VIEWPORT_MAX_WIDTH ? 1 : 0;
+  const compactViewport = isCompactScene(viewportWidth, viewportHeight);
+  if (introCopyFrame && introPhaseWeight > 0.001) {
+    layoutScale *= fitIntro(
+      input,
+      introCopyFrame,
+      introPhaseWeight,
+      compactViewport,
+    );
+  }
+  const mobileFaceWeight =
+    mobileViewportWeight *
+    clamp(
+      (introCopyFrame?.centered ? introPhaseWeight : 0) + outroPhaseWeight,
+      0,
+      1,
+    );
+
+  if (mobileFaceWeight > 0.001) {
+    const mobileFaceScale = lerp(1, MOBILE_FACE_SCALE, mobileFaceWeight);
+
+    cloud.scale.multiplyScalar(mobileFaceScale);
+    layoutScale *= mobileFaceScale;
+    measureCloud(input);
+    targetCenter.y +=
+      mobileViewportWeight *
+      (introPhaseWeight * MOBILE_INTRO_FACE_OFFSET_Y +
+        outroPhaseWeight * MOBILE_OUTRO_FACE_OFFSET_Y);
+  }
+  if (introCopyFrame?.centered && introPhaseWeight > 0.001) {
+    layoutScale *= fitPortraitHeight(
+      input,
+      introCopyFrame.bottom + 18,
+      viewportHeight - 84,
+      introPhaseWeight,
+      "center",
+    );
+  }
+  if (outroContactFrame && outroPhaseWeight > 0.001) {
+    layoutScale *= fitPortraitHeight(
+      input,
+      24,
+      viewportHeight -
+        outroContactFrame.height -
+        outroContactFrame.bottomInset -
+        40,
+      outroPhaseWeight,
+      "preserve",
+    );
+  }
+  if (compactViewport) {
+    const aboutWeight = lerp(
+      isAbout(phaseState.current.key) ? 1 : 0,
+      isAbout(phaseState.next.key) ? 1 : 0,
+      blend,
+    );
+    // Reserve the top of short screens for the particle heading while the
+    // reading window below it advances through all three paragraphs.
+    targetCenter.y = lerp(targetCenter.y, 0.76, aboutWeight);
+  }
+
+  if (introPhaseWeight > 0.001 || outroPhaseWeight > 0.001) measureCloud(input);
+  centerCloud(input);
+  if (outroContactFrame && outroPhaseWeight > 0.001) measureCloud(input);
+  cache.position.copy(cloud.position);
+  cache.scale.copy(cloud.scale);
+  cache.layoutScale = layoutScale;
+  return layoutScale;
+}
+
+function restoreCachedLayout(input: LayoutInput) {
+  const {
+    resources,
+    cloud,
+    camera,
+    phaseState,
+    blend,
+    boundsFrom,
+    boundsTo,
+    viewportWidth,
+    viewportHeight,
+    introCopyFrame,
+    outroContactFrame,
+  } = input;
   const cache = resources.cache;
   // Scene phases and measured copy/contact frames are immutable snapshots.
   // Pointer tilt is applied after layout, so it need not repeat these bounds
@@ -173,7 +274,7 @@ export function applyViewportCloudLayout(
     cloud.position.copy(cache.position);
     cloud.scale.copy(cache.scale);
     cloud.updateMatrixWorld();
-    return cache.layoutScale;
+    return true;
   }
 
   cache.current = phaseState.current;
@@ -190,6 +291,23 @@ export function applyViewportCloudLayout(
   cache.cameraMatrix.copy(camera.matrixWorld);
   cache.projectionMatrix.copy(camera.projectionMatrix);
 
+  return false;
+}
+
+function measureCloud({ resources, cloud, camera }: LayoutInput) {
+  cloud.updateMatrixWorld();
+  projectBoundsToScreenFrame(
+    resources.bounds,
+    cloud,
+    camera,
+    resources.corner,
+    resources.currentFrame,
+  );
+}
+
+function fitReferenceFrame(input: LayoutInput, frameWeight: number) {
+  const { resources, phaseState, cloud, blend, boundsFrom, boundsTo } = input;
+  const { targetCenter } = resources;
   resources.bounds.min.lerpVectors(boundsFrom.min, boundsTo.min, blend);
   resources.bounds.max.lerpVectors(boundsFrom.max, boundsTo.max, blend);
 
@@ -210,15 +328,7 @@ export function applyViewportCloudLayout(
     resources.referenceFrame,
   );
 
-  cloud.updateMatrixWorld();
-  projectBoundsToScreenFrame(
-    resources.bounds,
-    cloud,
-    camera,
-    resources.corner,
-    resources.currentFrame,
-  );
-
+  measureCloud(input);
   const preservedFrameScale = clamp(
     Math.min(
       resources.referenceFrame.width /
@@ -229,193 +339,115 @@ export function applyViewportCloudLayout(
     MIN_LAYOUT_SCALE,
     1,
   );
-  let layoutScale = lerp(1, preservedFrameScale, frameWeight);
+  const layoutScale = lerp(1, preservedFrameScale, frameWeight);
 
   cloud.scale.multiplyScalar(layoutScale);
-  cloud.updateMatrixWorld();
-  projectBoundsToScreenFrame(
-    resources.bounds,
-    cloud,
-    camera,
-    resources.corner,
-    resources.currentFrame,
-  );
-
-  const introPhaseWeight = lerp(
-    phaseState.current.key === "intro" ? 1 : 0,
-    phaseState.next.key === "intro" ? 1 : 0,
-    blend,
-  );
-  const outroPhaseWeight = lerp(
-    phaseState.current.key === "contact" ? 1 : 0,
-    phaseState.next.key === "contact" ? 1 : 0,
-    blend,
-  );
-  const mobileViewportWeight =
-    viewportWidth <= MOBILE_VIEWPORT_MAX_WIDTH ? 1 : 0;
-  const compactViewport = isCompactScene(viewportWidth, viewportHeight);
-  let targetCenterX = lerp(
+  measureCloud(input);
+  targetCenter.x = lerp(
     resources.currentFrame.centerX,
     resources.referenceFrame.centerX,
     frameWeight,
   );
-  let targetCenterY = lerp(
+  targetCenter.y = lerp(
     resources.currentFrame.centerY,
     resources.referenceFrame.centerY,
     frameWeight,
   );
+  return layoutScale;
+}
 
-  if (introCopyFrame && introPhaseWeight > 0.001) {
-    const frameMargin = clamp(viewportWidth * 0.025, 16, 32);
-    const copyGap = clamp(viewportWidth * 0.03, 18, 36);
-    const safeLeft = introCopyFrame.centered
-      ? frameMargin
-      : introCopyFrame.right + copyGap;
-    const safeRight = viewportWidth - frameMargin;
-    const safeTop = introCopyFrame.centered
-      ? introCopyFrame.bottom + copyGap
-      : frameMargin;
-    const safeBottom = viewportHeight - Math.max(frameMargin, 52);
-    const safeWidth = Math.max(safeRight - safeLeft, 1);
-    const safeHeight = Math.max(safeBottom - safeTop, 1);
-    const currentWidth = resources.currentFrame.width * viewportWidth * 0.5;
-    const currentHeight = resources.currentFrame.height * viewportHeight * 0.5;
-    const needsIntroFrame =
-      compactViewport ||
-      introCopyFrame.centered ||
-      (1 + resources.currentFrame.minX) * viewportWidth * 0.5 < safeLeft;
+function fitIntro(
+  input: LayoutInput,
+  introCopyFrame: IntroCopyFrame,
+  introPhaseWeight: number,
+  compactViewport: boolean,
+) {
+  const { resources, cloud, viewportWidth, viewportHeight } = input;
+  const { targetCenter } = resources;
+  const frameMargin = clamp(viewportWidth * 0.025, 16, 32);
+  const copyGap = clamp(viewportWidth * 0.03, 18, 36);
+  const safeLeft = introCopyFrame.centered
+    ? frameMargin
+    : introCopyFrame.right + copyGap;
+  const safeRight = viewportWidth - frameMargin;
+  const safeTop = introCopyFrame.centered
+    ? introCopyFrame.bottom + copyGap
+    : frameMargin;
+  const safeBottom = viewportHeight - Math.max(frameMargin, 52);
+  const safeWidth = Math.max(safeRight - safeLeft, 1);
+  const safeHeight = Math.max(safeBottom - safeTop, 1);
+  const currentWidth = resources.currentFrame.width * viewportWidth * 0.5;
+  const currentHeight = resources.currentFrame.height * viewportHeight * 0.5;
+  const needsIntroFrame =
+    compactViewport ||
+    introCopyFrame.centered ||
+    (1 + resources.currentFrame.minX) * viewportWidth * 0.5 < safeLeft;
 
-    if (needsIntroFrame) {
-      const introFitScale = clamp(
-        Math.min(1, safeWidth / currentWidth, safeHeight / currentHeight),
-        MIN_LAYOUT_SCALE,
-        1,
+  if (!needsIntroFrame) return 1;
+  const introFitScale = clamp(
+    Math.min(1, safeWidth / currentWidth, safeHeight / currentHeight),
+    MIN_LAYOUT_SCALE,
+    1,
+  );
+  const weightedIntroScale = lerp(1, introFitScale, introPhaseWeight);
+  cloud.scale.multiplyScalar(weightedIntroScale);
+  measureCloud(input);
+  const safeMinX = (safeLeft / viewportWidth) * 2 - 1;
+  const safeMaxX = (safeRight / viewportWidth) * 2 - 1;
+  const safeMinY = 1 - (safeBottom / viewportHeight) * 2;
+  const safeMaxY = 1 - (safeTop / viewportHeight) * 2;
+  const safeCenterX = introCopyFrame.centered
+    ? (safeMinX + safeMaxX) * 0.5
+    : clamp(
+        resources.referenceFrame.centerX,
+        safeMinX + resources.currentFrame.width * 0.5,
+        safeMaxX - resources.currentFrame.width * 0.5,
       );
-      const weightedIntroScale = lerp(1, introFitScale, introPhaseWeight);
-      cloud.scale.multiplyScalar(weightedIntroScale);
-      layoutScale *= weightedIntroScale;
-      cloud.updateMatrixWorld();
-      projectBoundsToScreenFrame(
-        resources.bounds,
-        cloud,
-        camera,
-        resources.corner,
-        resources.currentFrame,
+  const safeCenterY = introCopyFrame.centered
+    ? (safeMinY + safeMaxY) * 0.5
+    : clamp(
+        resources.referenceFrame.centerY,
+        safeMinY + resources.currentFrame.height * 0.5,
+        safeMaxY - resources.currentFrame.height * 0.5,
       );
+  targetCenter.x = lerp(targetCenter.x, safeCenterX, introPhaseWeight);
+  targetCenter.y = lerp(targetCenter.y, safeCenterY, introPhaseWeight);
+  return weightedIntroScale;
+}
 
-      const safeMinX = (safeLeft / viewportWidth) * 2 - 1;
-      const safeMaxX = (safeRight / viewportWidth) * 2 - 1;
-      const safeMinY = 1 - (safeBottom / viewportHeight) * 2;
-      const safeMaxY = 1 - (safeTop / viewportHeight) * 2;
-      const safeCenterX = introCopyFrame.centered
-        ? (safeMinX + safeMaxX) * 0.5
-        : clamp(
-            resources.referenceFrame.centerX,
-            safeMinX + resources.currentFrame.width * 0.5,
-            safeMaxX - resources.currentFrame.width * 0.5,
-          );
-      const safeCenterY = introCopyFrame.centered
-        ? (safeMinY + safeMaxY) * 0.5
-        : clamp(
-            resources.referenceFrame.centerY,
-            safeMinY + resources.currentFrame.height * 0.5,
-            safeMaxY - resources.currentFrame.height * 0.5,
-          );
-      targetCenterX = lerp(targetCenterX, safeCenterX, introPhaseWeight);
-      targetCenterY = lerp(targetCenterY, safeCenterY, introPhaseWeight);
-    }
-  }
+// The intro centers in the space below the text. The outro keeps the authored
+// center whenever the portrait fits above the contact links.
+function fitPortraitHeight(
+  input: LayoutInput,
+  top: number,
+  bottom: number,
+  weight: number,
+  alignment: "center" | "preserve",
+) {
+  const { viewportHeight, resources, cloud } = input;
+  const { targetCenter, currentFrame } = resources;
+  const currentHeight = currentFrame.height * viewportHeight * 0.5;
+  const availableHeight = Math.max(1, bottom - top);
+  const fit = lerp(1, Math.min(1, availableHeight / currentHeight), weight);
+  cloud.scale.multiplyScalar(fit);
+  const halfHeight = currentHeight * fit * 0.5;
+  const desiredY =
+    alignment === "center"
+      ? 1 - (top + bottom) / viewportHeight
+      : 1 -
+        (clamp(
+          (1 - targetCenter.y) * viewportHeight * 0.5,
+          top + halfHeight,
+          top + availableHeight - halfHeight,
+        ) /
+          viewportHeight) *
+          2;
+  targetCenter.y = lerp(targetCenter.y, desiredY, weight);
+  return fit;
+}
 
-  const mobileFaceWeight =
-    mobileViewportWeight *
-    clamp((introCopyFrame?.centered ? introPhaseWeight : 0) + outroPhaseWeight, 0, 1);
-
-  if (mobileFaceWeight > 0.001) {
-    const mobileFaceScale = lerp(1, MOBILE_FACE_SCALE, mobileFaceWeight);
-
-    cloud.scale.multiplyScalar(mobileFaceScale);
-    layoutScale *= mobileFaceScale;
-    cloud.updateMatrixWorld();
-    projectBoundsToScreenFrame(
-      resources.bounds,
-      cloud,
-      camera,
-      resources.corner,
-      resources.currentFrame,
-    );
-    targetCenterY +=
-      mobileViewportWeight *
-      (introPhaseWeight * MOBILE_INTRO_FACE_OFFSET_Y +
-        outroPhaseWeight * MOBILE_OUTRO_FACE_OFFSET_Y);
-  }
-
-  // Keep the enlarged portrait inside the actual free space below the intro.
-  if (introCopyFrame?.centered && introPhaseWeight > 0.001) {
-    const top = introCopyFrame.bottom + 18;
-    const bottom = viewportHeight - 84;
-    const availableHeight = Math.max(bottom - top, 1);
-    const currentHeight = resources.currentFrame.height * viewportHeight * 0.5;
-    const fit = lerp(
-      1,
-      Math.min(1, availableHeight / currentHeight),
-      introPhaseWeight,
-    );
-    cloud.scale.multiplyScalar(fit);
-    layoutScale *= fit;
-    targetCenterY = lerp(
-      targetCenterY,
-      1 - (top + bottom) / viewportHeight,
-      introPhaseWeight,
-    );
-  }
-
-  if (outroContactFrame && outroPhaseWeight > 0.001) {
-    const top = 24;
-    const bottom = Math.max(
-      top + 1,
-      viewportHeight - outroContactFrame.height - outroContactFrame.bottomInset - 40,
-    );
-    const currentHeight = resources.currentFrame.height * viewportHeight * 0.5;
-    const fit = lerp(
-      1,
-      Math.min(1, (bottom - top) / currentHeight),
-      outroPhaseWeight,
-    );
-    cloud.scale.multiplyScalar(fit);
-    layoutScale *= fit;
-    const halfHeight = currentHeight * fit * 0.5;
-    const center = clamp(
-      (1 - targetCenterY) * viewportHeight * 0.5,
-      top + halfHeight,
-      bottom - halfHeight,
-    );
-    targetCenterY = lerp(
-      targetCenterY,
-      1 - (center / viewportHeight) * 2,
-      outroPhaseWeight,
-    );
-  }
-
-  if (compactViewport) {
-    const isAbout = (key: string) =>
-      key === "about-transform" || key === "about-reading" || key === "about-title";
-    const aboutWeight = lerp(
-      isAbout(phaseState.current.key) ? 1 : 0,
-      isAbout(phaseState.next.key) ? 1 : 0,
-      blend,
-    );
-    // Reserve the top of short screens for the particle heading while the
-    // reading window below it advances through all three paragraphs.
-    targetCenterY = lerp(targetCenterY, 0.76, aboutWeight);
-  }
-
-  if (introPhaseWeight > 0.001 || outroPhaseWeight > 0.001) {
-    cloud.updateMatrixWorld();
-    projectBoundsToScreenFrame(
-      resources.bounds, cloud, camera, resources.corner, resources.currentFrame,
-    );
-  }
-
+function centerCloud({ resources, camera, cloud }: LayoutInput) {
+  const { targetCenter } = resources;
   resources.bounds.getCenter(resources.boundsCenter);
   resources.boundsCenter.applyMatrix4(cloud.matrixWorld).project(camera);
   resources.currentFramePoint
@@ -426,22 +458,11 @@ export function applyViewportCloudLayout(
     )
     .unproject(camera);
   resources.targetFramePoint
-    .set(targetCenterX, targetCenterY, resources.boundsCenter.z)
+    .set(targetCenter.x, targetCenter.y, resources.boundsCenter.z)
     .unproject(camera)
     .sub(resources.currentFramePoint);
   cloud.position.add(resources.targetFramePoint);
   cloud.updateMatrixWorld();
-
-  if (outroContactFrame && outroPhaseWeight > 0.001) {
-    projectBoundsToScreenFrame(
-      resources.bounds, cloud, camera, resources.corner, resources.currentFrame,
-    );
-  }
-
-  cache.position.copy(cloud.position);
-  cache.scale.copy(cloud.scale);
-  cache.layoutScale = layoutScale;
-  return layoutScale;
 }
 
 function createScreenFrame(): ScreenFrame {
@@ -521,12 +542,4 @@ function getViewportFrameWeight(
   viewportFrame: SceneCloudState["viewportFrame"],
 ) {
   return viewportFrame === "preserve" ? 1 : 0;
-}
-
-function lerp(start: number, end: number, progress: number) {
-  return start + (end - start) * progress;
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }

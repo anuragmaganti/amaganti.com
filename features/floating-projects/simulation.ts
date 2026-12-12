@@ -18,9 +18,7 @@ export function resolveFloatingProjectPhysicsSteps(frameDeltaMs: number) {
     FLOATING_PROJECT_SIMULATION.maxSubsteps,
     Math.max(
       1,
-      Math.ceil(
-        boundedDelta / FLOATING_PROJECT_SIMULATION.referenceStepMs,
-      ),
+      Math.ceil(boundedDelta / FLOATING_PROJECT_SIMULATION.referenceStepMs),
     ),
   );
 

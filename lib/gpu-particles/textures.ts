@@ -1,5 +1,6 @@
 import * as THREE from "three";
 
+import { particleDrift } from "@/lib/particle-motion";
 import { createProjectNeighbors } from "@/lib/particle-neighbors";
 import type { PointCloudTargetId } from "@/lib/scene-types";
 
@@ -29,7 +30,7 @@ export function createParticleTextureSet({
 
     seedData[targetOffset] = seeds[sourceOffset];
     seedData[targetOffset + 1] = seeds[sourceOffset + 1];
-    seedData[targetOffset + 2] = 0.01 + (index % 5) * 0.0012;
+    seedData[targetOffset + 2] = particleDrift(index);
     seedData[targetOffset + 3] = 1;
   }
 

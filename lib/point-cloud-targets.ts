@@ -1,17 +1,18 @@
-import { projectFieldColumns, PROJECT_DEPTH_BANDS } from "@/lib/particle-neighbors";
 import {
   type PointCloudTextTarget,
   type PointCloudTextTargetId,
 } from "@/config/visual";
+import { clamp } from "@/lib/math";
+import {
+  projectFieldColumns,
+  PROJECT_DEPTH_BANDS,
+} from "@/lib/particle-neighbors";
 import {
   PROJECT_FIELD_PRESETS,
   type ProjectFieldPreset,
   type ProjectFieldPresetId,
 } from "@/lib/project-field-presets";
-import type {
-  PointCloudTargetId,
-  SceneCloudState,
-} from "@/lib/scene-types";
+import type { PointCloudTargetId, SceneCloudState } from "@/lib/scene-types";
 
 const TWO_PI = Math.PI * 2;
 
@@ -31,10 +32,7 @@ export function createMorphTargets(
     PROJECT_FIELD_PRESETS,
   ) as ProjectFieldPresetId[];
   const projectFields = Object.fromEntries(
-    projectPresetIds.map((id) => [
-      id,
-      new Float32Array(basePositions.length),
-    ]),
+    projectPresetIds.map((id) => [id, new Float32Array(basePositions.length)]),
   ) as Record<ProjectFieldPresetId, Float32Array>;
   const settle = new Float32Array(basePositions.length);
   const haloDensityMultiplier = options.haloDensityMultiplier ?? 1;
@@ -91,7 +89,9 @@ export function createMorphTargets(
   return targets as Record<PointCloudTargetId, Float32Array>;
 }
 
-export function resolveMorphTargetId(cloud: SceneCloudState): PointCloudTargetId {
+export function resolveMorphTargetId(
+  cloud: SceneCloudState,
+): PointCloudTargetId {
   if (cloud.shape === "text" && cloud.textTargetId) {
     return cloud.textTargetId;
   }
@@ -125,8 +125,7 @@ function writeProjectFieldPosition(
       (along * preset.waveFrequency + preset.phase) * Math.PI + band * 1.7,
     ) * preset.waveAmplitude;
   const centerline =
-    Math.sin((along + preset.phase * 0.35) * Math.PI * 0.72) *
-      preset.bend +
+    Math.sin((along + preset.phase * 0.35) * Math.PI * 0.72) * preset.bend +
     wave * (0.35 + Math.abs(across) * 0.65);
   const streamAlong =
     along * preset.length +
@@ -140,7 +139,8 @@ function writeProjectFieldPosition(
     Math.cos(
       (along * preset.waveFrequency - across * 0.62 + preset.phase) * Math.PI,
     ) *
-      preset.depth * 0.14;
+      preset.depth *
+      0.14;
   target[offset] = streamAlong + jitterA * preset.jitter[0];
   target[offset + 1] = twistedAcross + jitterB * preset.jitter[1];
   target[offset + 2] = depth + jitterC * preset.jitter[2];
@@ -234,7 +234,7 @@ function createTextMorphTarget(
       pickDistributedIndex(fillPixels.length / 2, index, fillCount, 0.17) * 2;
     const x = fillPixels[pairIndex];
     const y = fillPixels[pairIndex + 1];
-    const worldX = ((x / (canvasWidth - 1)) - 0.5) * target.width;
+    const worldX = (x / (canvasWidth - 1) - 0.5) * target.width;
     const worldY = (0.5 - y / (canvasHeight - 1)) * target.height;
     const depthNoise = (pseudoRandom(index, 0.43) - 0.5) * target.depth;
 
@@ -253,7 +253,7 @@ function createTextMorphTarget(
       2;
     const x = edgePixels[pairIndex];
     const y = edgePixels[pairIndex + 1];
-    const baseX = ((x / (canvasWidth - 1)) - 0.5) * target.width;
+    const baseX = (x / (canvasWidth - 1) - 0.5) * target.width;
     const baseY = (0.5 - y / (canvasHeight - 1)) * target.height;
     const angle = pseudoRandom(index, 0.73) * TWO_PI;
     const radius =
@@ -309,8 +309,4 @@ function isEdgePixel(
     !isOpaquePixel(data, width, x, y + 1, threshold) ||
     !isOpaquePixel(data, width, x, y - 1, threshold)
   );
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }

@@ -1,19 +1,17 @@
 import { expect, test } from "@playwright/test";
 import * as THREE from "three";
 
-import { projects } from "../config/projects";
+import { projects } from "@/config/projects";
 import {
   portfolioSections,
   sectionsAfterProjects,
   sectionsBeforeProjects,
-} from "../config/sections";
-import { parsePointCloudBuffer } from "../lib/point-cloud-asset";
-import { createResolutionController } from "../lib/scene-resolution";
-import { resolveScenePixelRatio } from "../hooks/use-scene-environment";
+} from "@/config/sections";
+import { parsePointCloudBuffer } from "@/lib/point-cloud-asset";
 import {
-  applyViewportCloudLayout,
-  createCloudLayoutResources,
-} from "../lib/viewport-cloud-layout";
+  createResolutionController,
+  resolveScenePixelRatio,
+} from "@/lib/scene-resolution";
 import {
   createCompactScenePhases,
   createSampledScene,
@@ -21,23 +19,34 @@ import {
   createSceneTimelineFromSections,
   getTimelineProgressPoint,
   sampleSceneProgress,
-} from "../lib/scene-timeline";
+} from "@/lib/scene-timeline";
+import {
+  applyViewportCloudLayout,
+  createCloudLayoutResources,
+} from "@/lib/viewport-cloud-layout";
 
 test.describe("scene engine contract", () => {
   test("gives the compact About morph room after reading and joins Projects continuously", () => {
     const timeline = createSceneTimeline();
     const originalRanges = timeline.phases.map((phase) => [...phase.range]);
     const phases = createCompactScenePhases(timeline.phases);
-    const originalAbout = timeline.phases.find((phase) => phase.key === "about-title")!;
+    const originalAbout = timeline.phases.find(
+      (phase) => phase.key === "about-title",
+    )!;
     const reading = phases.find((phase) => phase.key === "about-reading")!;
     const morph = phases.find((phase) => phase.key === "about-title")!;
     const projects = phases.find((phase) => phase.key === "projects-hero")!;
-    const previousCompressedDuration = (originalAbout.range[1] - originalAbout.range[0]) * 0.25;
+    const previousCompressedDuration =
+      (originalAbout.range[1] - originalAbout.range[0]) * 0.25;
 
-    expect(reading.range[1]).toBe(getTimelineProgressPoint(timeline, "about-stage", 0.82));
+    expect(reading.range[1]).toBe(
+      getTimelineProgressPoint(timeline, "about-stage", 0.82),
+    );
     expect(morph.range[0]).toBe(reading.range[1]);
     expect(morph.range[1]).toBe(projects.range[0]);
-    expect(morph.range[1] - morph.range[0]).toBeGreaterThan(previousCompressedDuration * 2);
+    expect(morph.range[1] - morph.range[0]).toBeGreaterThan(
+      previousCompressedDuration * 2,
+    );
     expect(timeline.phases.map((phase) => phase.range)).toEqual(originalRanges);
 
     for (let index = 1; index < phases.length; index += 1) {
@@ -48,18 +57,36 @@ test.describe("scene engine contract", () => {
     const scene = createSampledScene(phases);
     const duration = morph.range[1] - morph.range[0];
     for (const fraction of [0.2, 0.5, 0.8, 0.5, 0.2]) {
-      sampleSceneProgress(morph.range[0] + duration * fraction, phases, index, scene);
+      sampleSceneProgress(
+        morph.range[0] + duration * fraction,
+        phases,
+        index,
+        scene,
+      );
       expect(scene.current.key).toBe("about-title");
       expect(scene.next.key).toBe("projects-hero");
-      expect(scene.mix).toBeCloseTo(fraction * fraction * (3 - 2 * fraction), 8);
+      expect(scene.mix).toBeCloseTo(
+        fraction * fraction * (3 - 2 * fraction),
+        8,
+      );
     }
 
     for (const boundary of [reading.range[0], morph.range[0], morph.range[1]]) {
       sampleSceneProgress(boundary - 0.0000001, phases, index, scene);
-      const before = [...scene.cloud.position, scene.cloud.scale, ...scene.camera.position];
+      const before = [
+        ...scene.cloud.position,
+        scene.cloud.scale,
+        ...scene.camera.position,
+      ];
       sampleSceneProgress(boundary + 0.0000001, phases, index, scene);
-      const after = [...scene.cloud.position, scene.cloud.scale, ...scene.camera.position];
-      after.forEach((value, offset) => expect(value).toBeCloseTo(before[offset], 6));
+      const after = [
+        ...scene.cloud.position,
+        scene.cloud.scale,
+        ...scene.camera.position,
+      ];
+      after.forEach((value, offset) =>
+        expect(value).toBeCloseTo(before[offset], 6),
+      );
     }
   });
 
@@ -83,9 +110,17 @@ test.describe("scene engine contract", () => {
     };
 
     try {
-      for (const [width, height] of [[1440, 900], [768, 900], [390, 844], [956, 440]]) {
+      for (const [width, height] of [
+        [1440, 900],
+        [768, 900],
+        [390, 844],
+        [956, 440],
+      ]) {
         let intro = {
-          left: 24, right: width * 0.45, top: 50, bottom: 200,
+          left: 24,
+          right: width * 0.45,
+          top: 50,
+          bottom: 200,
           centered: width <= 900,
         };
         let outro = { height: 108, bottomInset: 88 };
@@ -98,37 +133,60 @@ test.describe("scene engine contract", () => {
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld();
 
-          const layout = (layoutResources: ReturnType<typeof createCloudLayoutResources>) => {
+          const layout = (
+            layoutResources: ReturnType<typeof createCloudLayoutResources>,
+          ) => {
             cloud.position.set(...scene.cloud.position);
             cloud.rotation.set(...scene.cloud.rotation);
             cloud.scale.setScalar(scene.cloud.scale);
-            const scale = applyViewportCloudLayout(
-              cloud, camera, scene, scene.mix, from, to, width, height,
-              intro, layoutResources, outro,
-            );
+            const scale = applyViewportCloudLayout({
+              cloud,
+              camera,
+              phaseState: scene,
+              blend: scene.mix,
+              boundsFrom: from,
+              boundsTo: to,
+              viewportWidth: width,
+              viewportHeight: height,
+              introCopyFrame: intro,
+              resources: layoutResources,
+              outroContactFrame: outro,
+            });
             cloud.updateMatrixWorld();
             return { scale, matrix: cloud.matrixWorld.toArray() };
           };
 
-          expect(layout(resources)).toEqual(layout(createCloudLayoutResources()));
+          expect(layout(resources)).toEqual(
+            layout(createCloudLayoutResources()),
+          );
           const projectionCount = projections;
           cloud.rotation.x += 0.05;
           cloud.rotation.y -= 0.1;
           cloud.updateMatrixWorld();
-          expect(layout(resources)).toEqual(layout(createCloudLayoutResources()));
+          expect(layout(resources)).toEqual(
+            layout(createCloudLayoutResources()),
+          );
           expect(projections).toBe(projectionCount);
 
           // New font measurements, contact rows, and morph bounds must all
           // invalidate the result, even at the exact same scroll position.
           intro = { ...intro, bottom: intro.bottom + 12 };
-          expect(layout(resources)).toEqual(layout(createCloudLayoutResources()));
+          expect(layout(resources)).toEqual(
+            layout(createCloudLayoutResources()),
+          );
           outro = { ...outro, height: outro.height + 8 };
-          expect(layout(resources)).toEqual(layout(createCloudLayoutResources()));
+          expect(layout(resources)).toEqual(
+            layout(createCloudLayoutResources()),
+          );
           to.max.y += 0.01;
-          expect(layout(resources)).toEqual(layout(createCloudLayoutResources()));
+          expect(layout(resources)).toEqual(
+            layout(createCloudLayoutResources()),
+          );
           camera.position.x += 0.03;
           camera.updateMatrixWorld();
-          expect(layout(resources)).toEqual(layout(createCloudLayoutResources()));
+          expect(layout(resources)).toEqual(
+            layout(createCloudLayoutResources()),
+          );
         }
       }
     } finally {
@@ -227,9 +285,9 @@ test.describe("scene engine contract", () => {
     const cloudRotation = sample.cloud.rotation;
 
     for (const progress of [0, 0.38, 0.92, 0.61, 0.12, 1]) {
-      expect(
-        sampleSceneProgress(progress, phases, phaseIndexRef, sample),
-      ).toBe(sample);
+      expect(sampleSceneProgress(progress, phases, phaseIndexRef, sample)).toBe(
+        sample,
+      );
       expect(sample.camera.position).toBe(cameraPosition);
       expect(sample.camera.target).toBe(cameraTarget);
       expect(sample.cloud.position).toBe(cloudPosition);

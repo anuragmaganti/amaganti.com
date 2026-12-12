@@ -4,12 +4,12 @@ import * as THREE from "three";
 import {
   applyParticleObstacleFlow,
   createParticleObstacleFlowState,
-  createParticleObstacleResources,
   prepareCpuObstacleFrame,
-  type ParticleObstacleRuntime,
-} from "../lib/particle-obstacle-field";
-import { createParticleObstacleScreenFrame } from "../lib/particle-obstacle-geometry";
-import { createParticleState } from "../lib/particle-motion";
+} from "@/lib/cpu-particles/obstacle-flow";
+import { hasDisplacement } from "@/lib/cpu-particles/spring";
+import { createParticleState } from "@/lib/particle-motion";
+import type { ParticleObstacleRuntime } from "@/lib/particle-obstacle-field";
+import { createParticleObstacleScreenFrame } from "@/lib/particle-obstacle-geometry";
 
 const field: ParticleObstacleRuntime = {
   id: "test-card",
@@ -145,61 +145,38 @@ test.describe("particle obstacle flow", () => {
 
   test("leaves distant particles unchanged and settles offsets after exit", () => {
     field.flowVelocity.set(0, 1);
-    const resources = createParticleObstacleResources();
     const flowState = createParticleObstacleFlowState(1);
     const particle = createParticleState();
 
     particle.x = 2;
     particle.y = 2;
-    applyParticleObstacleFlow(
-      particle,
-      0,
-      [field],
-      flowState,
-      resources,
-      1 / 60,
-    );
+    applyParticleObstacleFlow(particle, 0, [field], flowState, 1 / 60);
     expect(particle).toMatchObject({ x: 2, y: 2, z: 0 });
-    expect(flowState.active[0]).toBe(0);
+    expect(hasDisplacement(flowState, 0)).toBe(false);
 
     for (let frame = 0; frame < 12; frame += 1) {
       particle.x = 0.92;
       particle.y = 0;
       particle.z = 0;
-      applyParticleObstacleFlow(
-        particle,
-        0,
-        [field],
-        flowState,
-        resources,
-        1 / 60,
-      );
+      applyParticleObstacleFlow(particle, 0, [field], flowState, 1 / 60);
     }
-    expect(flowState.active[0]).toBe(1);
+    expect(hasDisplacement(flowState, 0)).toBe(true);
 
     for (let frame = 0; frame < 180; frame += 1) {
       particle.x = 0.92;
       particle.y = 0;
       particle.z = 0;
-      applyParticleObstacleFlow(
-        particle,
-        0,
-        [],
-        flowState,
-        resources,
-        1 / 60,
-      );
+      applyParticleObstacleFlow(particle, 0, [], flowState, 1 / 60);
     }
 
     expect(particle.x).toBeCloseTo(0.92, 2);
     expect(particle.y).toBeCloseTo(0, 2);
-    expect(flowState.active[0]).toBe(0);
+    expect(hasDisplacement(flowState, 0)).toBe(false);
   });
 });
 
 function simulate(x: number, y: number, frames = 1, delta = 1 / 60) {
   const particle = createParticleState();
-  const resources = createParticleObstacleResources();
   const flowState = createParticleObstacleFlowState(1);
 
   particle.spreadX = x >= 0 ? 0.5 : -0.5;
@@ -210,14 +187,7 @@ function simulate(x: number, y: number, frames = 1, delta = 1 / 60) {
     particle.x = x;
     particle.y = y;
     particle.z = 0;
-    applyParticleObstacleFlow(
-      particle,
-      0,
-      [field],
-      flowState,
-      resources,
-      delta,
-    );
+    applyParticleObstacleFlow(particle, 0, [field], flowState, delta);
   }
 
   return particle;
@@ -249,7 +219,6 @@ function getRoundedRectDistance(x: number, y: number) {
 
 function simulateWakeReturn(withField: boolean) {
   const particle = createParticleState();
-  const resources = createParticleObstacleResources();
   const flowState = createParticleObstacleFlowState(1);
 
   flowState.offsets[0] = 0.18;
@@ -261,7 +230,6 @@ function simulateWakeReturn(withField: boolean) {
     0,
     withField ? [field] : [],
     flowState,
-    resources,
     1 / 60,
   );
 
@@ -270,8 +238,7 @@ function simulateWakeReturn(withField: boolean) {
 
 test("nearby project particles share displacement without coupling distant rows or glyphs", () => {
   for (const stride of [1, 2]) {
-    const state = createParticleObstacleFlowState(8000 / stride, stride);
-    const resources = createParticleObstacleResources();
+    const state = createParticleObstacleFlowState(8000, stride);
     const center = 2500;
     const neighbor = state.neighbors[center * 4 + 1];
     expect(neighbor).toBeGreaterThan(center);
@@ -279,14 +246,14 @@ test("nearby project particles share displacement without coupling distant rows 
     state.offsets[center * 3] = 0.2;
     prepareCpuObstacleFrame(state, 0);
     const point = createParticleState();
-    applyParticleObstacleFlow(point, neighbor, [], state, resources, 1 / 60);
+    applyParticleObstacleFlow(point, neighbor, [], state, 1 / 60);
     expect(point.x).toBe(0);
     prepareCpuObstacleFrame(state, 1);
     state.offsets[center * 3] = 0; // A later write cannot affect this frame.
-    applyParticleObstacleFlow(point, neighbor, [], state, resources, 1 / 60);
+    applyParticleObstacleFlow(point, neighbor, [], state, 1 / 60);
     expect(point.x).toBeGreaterThan(0);
     const distant = createParticleState();
-    applyParticleObstacleFlow(distant, 0, [], state, resources, 1 / 60);
+    applyParticleObstacleFlow(distant, 0, [], state, 1 / 60);
     expect(distant.x).toBe(0);
   }
 });

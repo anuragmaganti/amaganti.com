@@ -16,44 +16,25 @@ const responsiveCheckpointIds = new Set([
   "outro",
 ]);
 
-test.describe("stable visual checkpoints", () => {
-  for (const theme of themes) {
-    test(`captures the complete desktop sequence in ${theme} mode`, async ({
-      page,
-    }, testInfo) => {
-      test.skip(testInfo.project.name !== "desktop");
-      await openPortfolio(page, { theme, particleBackend: "gpu" });
+for (const theme of themes) {
+  test(`captures the portfolio in ${theme} mode`, async ({
+    page,
+  }, testInfo) => {
+    const desktop = testInfo.project.name === "desktop";
+    await openPortfolio(page, { theme, particleBackend: "gpu" });
 
-      for (const checkpoint of stableCheckpoints) {
-        await scrollToSection(page, checkpoint.id, checkpoint.progress);
-        await expect(page).toHaveScreenshot(`${checkpoint.id}-${theme}.png`, {
-          animations: "disabled",
-          caret: "hide",
-          maxDiffPixelRatio: 0.015,
-        });
-      }
-    });
-
-    test(`captures responsive content and card composition in ${theme} mode`, async ({
-      page,
-    }, testInfo) => {
-      test.skip(testInfo.project.name === "desktop");
-      await openPortfolio(page, { theme, particleBackend: "gpu" });
-
-      for (const checkpoint of stableCheckpoints.filter(({ id }) =>
-        responsiveCheckpointIds.has(id),
-      )) {
-        await scrollToSection(
-          page,
-          checkpoint.id,
-          checkpoint.id === "outro" ? 1 : checkpoint.progress,
-        );
-        await expect(page).toHaveScreenshot(`${checkpoint.id}-${theme}.png`, {
-          animations: "disabled",
-          caret: "hide",
-          maxDiffPixelRatio: 0.015,
-        });
-      }
-    });
-  }
-});
+    for (const { id, progress } of stableCheckpoints) {
+      if (!desktop && !responsiveCheckpointIds.has(id)) continue;
+      await scrollToSection(
+        page,
+        id,
+        !desktop && id === "outro" ? 1 : progress,
+      );
+      await expect(page).toHaveScreenshot(`${id}-${theme}.png`, {
+        animations: "disabled",
+        caret: "hide",
+        maxDiffPixelRatio: 0.015,
+      });
+    }
+  });
+}

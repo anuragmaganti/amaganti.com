@@ -1,16 +1,8 @@
 import * as THREE from "three";
 import { GPUComputationRenderer } from "three/addons/misc/GPUComputationRenderer.js";
 
-import { NEIGHBOR_STIFFNESS } from "@/lib/particle-neighbors";
-import type {
-  ParticleObstacleFrame,
-  ParticleObstacleRuntime,
-} from "@/lib/particle-obstacle-field";
-import type { PointerParticleInteractionFrame } from "@/lib/pointer-particle-interaction";
-import type { PointCloudTargetId } from "@/lib/scene-types";
 import {
   MAX_GPU_PARTICLE_OBSTACLES,
-  MAX_GPU_PRESSURE_RIPPLES,
   PARTICLE_OFFSET_SHADER,
   PARTICLE_VELOCITY_SHADER,
   PARTICLE_VERTEX_DECLARATIONS,
@@ -21,42 +13,28 @@ import {
   createParticleTextureSet,
   type ParticleTextureSet,
 } from "@/lib/gpu-particles/textures";
-
-export type GpuParticleFrame = {
-  currentTargetId: PointCloudTargetId;
-  nextTargetId: PointCloudTargetId;
-  blend: number;
-  noise: number;
-  intensity: number;
-  pulse: number;
-  delta: number;
-  neighborWeight: number;
-  obstacleFrame: ParticleObstacleFrame;
-  pointerFrame: PointerParticleInteractionFrame;
-};
-
-export type GpuParticleRuntime = {
-  geometry: THREE.BufferGeometry;
-  material: THREE.PointsMaterial;
-  update: (frame: GpuParticleFrame) => void;
-  dispose: () => void;
-};
+import { NEIGHBOR_STIFFNESS } from "@/lib/particle-neighbors";
+import type {
+  ParticleObstacleFrame,
+  ParticleObstacleRuntime,
+} from "@/lib/particle-obstacle-field";
+import { cardFlow, pointerFlow, ripple } from "@/lib/particle-parameters";
+import {
+  createParticleMaterial,
+  type ParticleFrame,
+  type ParticleModel,
+  type ParticleRuntime,
+} from "@/lib/particle-runtime";
+import type { PointerParticleInteractionFrame } from "@/lib/pointer-particle-interaction";
 
 type ParticleUniforms = ReturnType<typeof createParticleUniforms>;
 
-export function createGpuParticleRuntime({
-  renderer,
-  basePositions,
-  morphTargets,
-  seeds,
-  allowSoftwareRenderer = false,
-}: {
-  renderer: THREE.WebGLRenderer;
-  basePositions: Float32Array;
-  morphTargets: Record<PointCloudTargetId, Float32Array>;
-  seeds: Float32Array;
-  allowSoftwareRenderer?: boolean;
-}): GpuParticleRuntime | null {
+export function createGpuParticleRuntime(
+  renderer: THREE.WebGLRenderer,
+  { morphTargets, seeds }: ParticleModel,
+  allowSoftwareRenderer: boolean,
+): ParticleRuntime | null {
+  const basePositions = morphTargets.face;
   const gl = renderer.getContext();
   if (
     renderer.capabilities.maxVertexTextures <= 0 ||
@@ -103,14 +81,11 @@ export function createGpuParticleRuntime({
 
   const uniforms = createParticleUniforms(textureSet);
   Object.assign(offsetVariable.material.uniforms, {
-    uParticleSeeds: uniforms.uParticleSeeds,
-    uDelta: uniforms.uDelta,
-    uMaxOffset: uniforms.uMaxOffset,
+    uParticleSeeds: uniforms.simulation.uParticleSeeds,
+    uDelta: uniforms.simulation.uDelta,
+    uMaxOffset: uniforms.simulation.uMaxOffset,
   });
-  Object.assign(
-    velocityVariable.material.uniforms,
-    simulationUniforms(uniforms),
-  );
+  Object.assign(velocityVariable.material.uniforms, uniforms.simulation);
 
   const initError = gpuCompute.init();
   if (initError) {
@@ -121,7 +96,7 @@ export function createGpuParticleRuntime({
     return null;
   }
 
-  uniforms.uParticleOffset.value =
+  uniforms.draw.uParticleOffset.value =
     gpuCompute.getCurrentRenderTarget(offsetVariable).texture;
   const geometry = createGpuParticleGeometry(basePositions, textureSet.size);
   const material = createGpuParticleMaterial(uniforms);
@@ -141,11 +116,15 @@ export function createGpuParticleRuntime({
   } finally {
     renderer.setRenderTarget(previousTarget);
   }
-  let settling = 0;
+  // The compute passes can resume during a later scroll without forcing the
+  // renderer to stay awake for the full decay period.
+  let computeRemaining = 0;
+  let redrawRemaining = 0;
 
   return {
-    geometry,
-    material,
+    backend: "gpu",
+    stride: 1,
+    cloud: new THREE.Points(geometry, material),
     update(frame) {
       updateFrameUniforms(uniforms, textureSet, frame, selectedObstacles);
       // Morphing and ripples use only the draw shader. Stop the two extra
@@ -155,14 +134,18 @@ export function createGpuParticleRuntime({
         (frame.pointerFrame.hoverActive &&
           frame.pointerFrame.hoverStrength > 0.001)
       ) {
-        settling = 2.5;
+        computeRemaining = 2.5;
       }
-      if (settling > 0) {
-        settling -= uniforms.uDelta.value;
+      if (computeRemaining > 0) {
+        computeRemaining -= uniforms.simulation.uDelta.value;
         gpuCompute.compute();
-        uniforms.uParticleOffset.value =
+        uniforms.draw.uParticleOffset.value =
           gpuCompute.getCurrentRenderTarget(offsetVariable).texture;
       }
+      redrawRemaining = frame.inputsChanging
+        ? 1.4
+        : Math.max(0, redrawRemaining - frame.delta);
+      return redrawRemaining > 0;
     },
     dispose() {
       geometry.dispose();
@@ -178,10 +161,9 @@ export function createGpuParticleRuntime({
 function createParticleUniforms(textureSet: ParticleTextureSet) {
   const fallbackTarget = textureSet.targets.face;
 
-  return {
+  const simulation = {
     uNeighbors: new THREE.Uniform(textureSet.neighbors),
     uNeighborStiffness: new THREE.Uniform(0),
-    uParticleOffset: new THREE.Uniform<THREE.Texture>(textureSet.seeds),
     uParticleSeeds: new THREE.Uniform<THREE.Texture>(textureSet.seeds),
     uShapeFrom: new THREE.Uniform<THREE.Texture>(fallbackTarget),
     uShapeTo: new THREE.Uniform<THREE.Texture>(fallbackTarget),
@@ -190,7 +172,7 @@ function createParticleUniforms(textureSet: ParticleTextureSet) {
     uIntensity: new THREE.Uniform(1),
     uPulse: new THREE.Uniform(0),
     uDelta: new THREE.Uniform(0),
-    uMaxOffset: new THREE.Uniform(0.38),
+    uMaxOffset: new THREE.Uniform<number>(cardFlow.maxOffset),
     uObstacleCount: new THREE.Uniform(0),
     uObstacleCenters: new THREE.Uniform(
       createVector3Array(MAX_GPU_PARTICLE_OBSTACLES),
@@ -227,78 +209,32 @@ function createParticleUniforms(textureSet: ParticleTextureSet) {
     uPointerUp: new THREE.Uniform(new THREE.Vector3(0, 1, 0)),
     uPointerNormal: new THREE.Uniform(new THREE.Vector3(0, 0, 1)),
     uPointerFlowVelocity: new THREE.Uniform(new THREE.Vector2()),
-    uRippleCount: new THREE.Uniform(0),
-    uRipplePoints: new THREE.Uniform(
-      createVector3Array(MAX_GPU_PRESSURE_RIPPLES),
-    ),
-    uRippleData: new THREE.Uniform(
-      createVector3Array(MAX_GPU_PRESSURE_RIPPLES),
-    ),
   };
-}
 
-function simulationUniforms(uniforms: ParticleUniforms) {
-  return {
-    uNeighbors: uniforms.uNeighbors,
-    uNeighborStiffness: uniforms.uNeighborStiffness,
-    uParticleSeeds: uniforms.uParticleSeeds,
-    uShapeFrom: uniforms.uShapeFrom,
-    uShapeTo: uniforms.uShapeTo,
-    uBlend: uniforms.uBlend,
-    uNoiseAmount: uniforms.uNoiseAmount,
-    uIntensity: uniforms.uIntensity,
-    uPulse: uniforms.uPulse,
-    uDelta: uniforms.uDelta,
-    uMaxOffset: uniforms.uMaxOffset,
-    uObstacleCount: uniforms.uObstacleCount,
-    uObstacleCenters: uniforms.uObstacleCenters,
-    uObstacleRightAxes: uniforms.uObstacleRightAxes,
-    uObstacleUpAxes: uniforms.uObstacleUpAxes,
-    uObstacleNormals: uniforms.uObstacleNormals,
-    uObstacleHalfSizes: uniforms.uObstacleHalfSizes,
-    uObstacleCornerRadii: uniforms.uObstacleCornerRadii,
-    uObstacleStrengths: uniforms.uObstacleStrengths,
-    uObstacleFlowVelocities: uniforms.uObstacleFlowVelocities,
-    uObstacleAngularVelocities: uniforms.uObstacleAngularVelocities,
-    uPointerActive: uniforms.uPointerActive,
-    uPointerStrength: uniforms.uPointerStrength,
-    uPointerRadius: uniforms.uPointerRadius,
-    uPointerPoint: uniforms.uPointerPoint,
-    uPointerRight: uniforms.uPointerRight,
-    uPointerUp: uniforms.uPointerUp,
-    uPointerNormal: uniforms.uPointerNormal,
-    uPointerFlowVelocity: uniforms.uPointerFlowVelocity,
+  const draw = {
+    uParticleOffset: new THREE.Uniform<THREE.Texture>(textureSet.seeds),
+    uParticleSeeds: simulation.uParticleSeeds,
+    uShapeFrom: simulation.uShapeFrom,
+    uShapeTo: simulation.uShapeTo,
+    uBlend: simulation.uBlend,
+    uNoiseAmount: simulation.uNoiseAmount,
+    uIntensity: simulation.uIntensity,
+    uPulse: simulation.uPulse,
+    uPointerRight: simulation.uPointerRight,
+    uPointerUp: simulation.uPointerUp,
+    uPointerNormal: simulation.uPointerNormal,
+    uRippleCount: new THREE.Uniform(0),
+    uRipplePoints: new THREE.Uniform(createVector3Array(ripple.limit)),
+    uRippleData: new THREE.Uniform(createVector3Array(ripple.limit)),
   };
+  return { simulation, draw };
 }
 
 function createGpuParticleMaterial(uniforms: ParticleUniforms) {
-  const material = new THREE.PointsMaterial({
-    color: new THREE.Color("#ffffff"),
-    size: 0.018,
-    sizeAttenuation: true,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
+  const material = createParticleMaterial();
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      uParticleOffset: uniforms.uParticleOffset,
-      uParticleSeeds: uniforms.uParticleSeeds,
-      uShapeFrom: uniforms.uShapeFrom,
-      uShapeTo: uniforms.uShapeTo,
-      uBlend: uniforms.uBlend,
-      uNoiseAmount: uniforms.uNoiseAmount,
-      uIntensity: uniforms.uIntensity,
-      uPulse: uniforms.uPulse,
-      uRippleCount: uniforms.uRippleCount,
-      uRipplePoints: uniforms.uRipplePoints,
-      uRippleData: uniforms.uRippleData,
-      uPointerRight: uniforms.uPointerRight,
-      uPointerUp: uniforms.uPointerUp,
-      uPointerNormal: uniforms.uPointerNormal,
-    });
+    Object.assign(shader.uniforms, uniforms.draw);
     shader.vertexShader = `${PARTICLE_VERTEX_DECLARATIONS}\n${shader.vertexShader}`;
     shader.vertexShader = shader.vertexShader.replace(
       "#include <begin_vertex>",
@@ -310,9 +246,9 @@ function createGpuParticleMaterial(uniforms: ParticleUniforms) {
 }
 
 function updateFrameUniforms(
-  uniforms: ParticleUniforms,
+  { simulation: uniforms, draw }: ParticleUniforms,
   textureSet: ParticleTextureSet,
-  frame: GpuParticleFrame,
+  frame: ParticleFrame,
   selectedObstacles: ParticleObstacleRuntime[],
 ) {
   uniforms.uShapeFrom.value =
@@ -326,16 +262,17 @@ function updateFrameUniforms(
   uniforms.uDelta.value = Math.min(frame.delta, 1 / 30);
   uniforms.uNeighborStiffness.value = frame.neighborWeight * NEIGHBOR_STIFFNESS;
   uniforms.uMaxOffset.value = Math.max(
-    0.38,
-    frame.pointerFrame.hoverRadius * 0.36,
+    cardFlow.maxOffset,
+    frame.pointerFrame.hoverRadius * pointerFlow.maxOffset,
   );
 
   updateObstacleUniforms(uniforms, frame.obstacleFrame, selectedObstacles);
   updatePointerUniforms(uniforms, frame.pointerFrame);
+  updateRippleUniforms(draw, frame.pointerFrame);
 }
 
 function updateObstacleUniforms(
-  uniforms: ParticleUniforms,
+  uniforms: ParticleUniforms["simulation"],
   frame: ParticleObstacleFrame,
   selectedObstacles: ParticleObstacleRuntime[],
 ) {
@@ -373,7 +310,7 @@ function updateObstacleUniforms(
 }
 
 function updatePointerUniforms(
-  uniforms: ParticleUniforms,
+  uniforms: ParticleUniforms["simulation"],
   frame: PointerParticleInteractionFrame,
 ) {
   uniforms.uPointerActive.value = frame.hoverActive ? 1 : 0;
@@ -384,17 +321,22 @@ function updatePointerUniforms(
   uniforms.uPointerUp.value.copy(frame.localUp);
   uniforms.uPointerNormal.value.copy(frame.localNormal);
   uniforms.uPointerFlowVelocity.value.copy(frame.flowVelocity);
+}
 
-  const rippleCount = Math.min(frame.ripples.length, MAX_GPU_PRESSURE_RIPPLES);
+function updateRippleUniforms(
+  uniforms: ParticleUniforms["draw"],
+  frame: PointerParticleInteractionFrame,
+) {
+  const rippleCount = Math.min(frame.ripples.length, ripple.limit);
   uniforms.uRippleCount.value = rippleCount;
 
   for (let index = 0; index < rippleCount; index += 1) {
-    const ripple = frame.ripples[index];
-    uniforms.uRipplePoints.value[index].copy(ripple.localPoint);
+    const wavefront = frame.ripples[index];
+    uniforms.uRipplePoints.value[index].copy(wavefront.localPoint);
     uniforms.uRippleData.value[index].set(
-      ripple.age,
-      ripple.strength,
-      ripple.unitRadius,
+      wavefront.age,
+      wavefront.strength,
+      wavefront.unitRadius,
     );
   }
 }

@@ -1,3 +1,26 @@
+import { particleVisualConfig } from "@/config/visual";
+
+export function resolveScenePixelRatio(
+  devicePixelRatio: number,
+  coarsePointer: boolean,
+  width: number,
+  height: number,
+) {
+  const validDevicePixelRatio =
+    Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
+      ? devicePixelRatio
+      : 1;
+
+  const { maxCoarsePointerDpr, maxTouchPixels, maxDesktopPixels } =
+    particleVisualConfig.rendering;
+  const pixels = coarsePointer ? maxTouchPixels : maxDesktopPixels;
+  return Math.min(
+    validDevicePixelRatio,
+    coarsePointer ? maxCoarsePointerDpr : Infinity,
+    Math.max(1, Math.sqrt(pixels / Math.max(1, width * height))),
+  );
+}
+
 // Sample render cadence without running a second animation loop. A single
 // dropped frame, tab switch or a pause in a demand-rendered scene is not load.
 export function createResolutionController(maxDpr: number) {

@@ -1,0 +1,13 @@
+.next
+.codex
+.vercel
+build
+dist
+out
+test-results
+playwright-report
+public
+package-lock.json
+next-env.d.ts
+AGENTS.md
+config/media/artwork-manifest.json

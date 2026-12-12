@@ -1,0 +1,32 @@
+# From a scroll event to a frame
+
+Next.js prerenders the page content. React Three Fiber mounts a single fixed canvas in the browser. The text, links, project controls, and video are real HTML elements, so hit testing and keyboard focus stay with the browser.
+
+## How a project gets onto the screen
+
+1. [The section registry](../config/sections.ts) inserts one section per project, including a handoff to the next project's particle field. [The page renderer](../components/portfolio-experience.tsx) dispatches on the section type. Each renderer uses the [same section frame](../components/portfolio-section-frame.tsx) for measurement, accessible naming, and snap points.
+2. [The timeline hook](../hooks/use-portfolio-timeline.ts) measures section tops relative to the page's scrollable height. A project that needs more vertical space on a short screen therefore gets a longer range. On a touch device that changes width, the hook preserves the user's section and fractional position through the resize.
+3. [The sampler](../lib/scene-timeline.ts) finds the two scene phases around the current scroll position. It reuses its output object and searches from the previous phase in either direction. The phase weights divide a section's range, so moving through the timeline never depends on a particular scroll speed.
+4. [The particle scene](../lib/particle-scene.ts) applies the camera pose, fits the cloud around the measured intro or contact text, and projects inputs into the resulting 3D coordinate system. Both [GPU](../lib/gpu-particles/runtime.ts) and [CPU](../lib/cpu-particles/runtime.ts) implementations consume the [same frame data](../lib/particle-runtime.ts).
+
+## Contact on a narrow screen
+
+The three cards have independent bodies. [Layout](../features/floating-projects/layout.ts) reserves enough room for their tilt before a drag begins. If the stack cannot fit, the section grows with the page.
+
+[Gesture handling](../features/floating-projects/card-gestures.ts) distinguishes a scroll from a drag before taking control of touch movement. A tap on a link follows it. The video retains its native controls.
+
+The [physics solver](../features/floating-projects/physics-world.ts) bounds each move by the space available to the cards it would push. A card against a wall can stay still until space opens up or the drag reverses. [The frame renderer](../features/floating-projects/frame-renderer.ts) writes the resulting transforms and publishes the same positions and velocities as particle obstacles.
+
+## Keeping the scene responsive
+
+- The [scheduler](../lib/scene-frame-scheduler.ts) updates card positions before requesting a particle frame. The canvas uses demand rendering. Active motion requests further frames until it settles.
+- A card's center and edge midpoints are projected once per frame. The particle loop uses those local axes and extents to compute pressure, side flow, and the wake behind a moving card.
+- Nearby particles use offsets from the previous simulation step. Reading partially updated neighbors would make waves travel differently depending on iteration order.
+- The GPU keeps its velocity and displacement buffers in textures. The CPU uses typed arrays and a [shared spring integrator](../lib/cpu-particles/spring.ts). The implementations share [parameters](../lib/particle-parameters.ts) but integrate forces differently.
+- [Resolution control](../lib/scene-resolution.ts) caps the drawing buffer by pixel budget. Sustained slow frames lower the pixel ratio. Recovery takes several stable windows so a single fast frame cannot cause oscillation.
+
+## Debugging
+
+Inspect the canvas for `data-particle-backend` and `data-particle-count`. The automatic choice is GPU computation when supported, CPU simulation with WebGL drawing on limited hardware, or CPU simulation with Canvas 2D drawing when WebGL is unavailable.
+
+In development, `window.__portfolioSceneDiagnostics` exposes the last sampled progress, phase keys, obstacle strengths, pointer presence, and ripple count. The browser tests use those values to wait for a specific scene state. See [the test helpers](../tests/helpers.ts) and [renderer tests](../tests/particle-scene.spec.ts).

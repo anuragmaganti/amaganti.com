@@ -1,8 +1,20 @@
 "use client";
 
 import type { MotionValue } from "motion";
-import { cancelFrame, frame, useReducedMotion, useTransform } from "motion/react";
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  cancelFrame,
+  frame,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import type { SkillEntry } from "@/config/skills";
 import {
@@ -116,11 +128,18 @@ function useTrackAnimation(
         if (opacity === 0) continue;
 
         const offset = getTrackOffset(geometry, itemProgress);
-        const mode = getTrackRenderMode(geometry, offset, label.frames.halfWidth);
+        const mode = getTrackRenderMode(
+          geometry,
+          offset,
+          label.frames.halfWidth,
+        );
         const viewport = label.frames.viewports[mode];
         const pathOffset =
-          mode === "horizontal" || mode === "vertical" ? viewport.offset : offset;
-        const x = viewport.x + (mode === "horizontal" ? offset - pathOffset : 0);
+          mode === "horizontal" || mode === "vertical"
+            ? viewport.offset
+            : offset;
+        const x =
+          viewport.x + (mode === "horizontal" ? offset - pathOffset : 0);
         const y = viewport.y + (mode === "vertical" ? offset - pathOffset : 0);
 
         if (mode !== label.mode) {
@@ -157,9 +176,12 @@ function useTrackAnimation(
       );
       measurementSvg.setAttribute("width", "1");
       measurementSvg.setAttribute("height", "1");
-      measurementSvg.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+      measurementSvg.style.cssText =
+        "position:absolute;visibility:hidden;pointer-events:none";
       const measurementLabels = elements.map((element, index) => {
-        const text = element.querySelector("text")!.cloneNode(false) as SVGTextElement;
+        const text = element
+          .querySelector("text")!
+          .cloneNode(false) as SVGTextElement;
 
         // WebKit can report only the characters currently inside a textPath.
         // Measure unpathed text so an entering label never gets a cropped cache.
@@ -179,7 +201,11 @@ function useTrackAnimation(
           element: element as HTMLDivElement,
           svg,
           textPath,
-          frames: createLabelFrames(geometry, text.getComputedTextLength(), fontSize),
+          frames: createLabelFrames(
+            geometry,
+            text.getComputedTextLength(),
+            fontSize,
+          ),
           index,
           mode: null,
           opacity: Number.NaN,
@@ -210,7 +236,9 @@ function useTrackAnimation(
   }, [geometry, items, progress, trackRef]);
 }
 
-function useObservedSize<T extends HTMLElement>(targetRef: RefObject<T | null>) {
+function useObservedSize<T extends HTMLElement>(
+  targetRef: RefObject<T | null>,
+) {
   const [size, setSize] = useState<ViewportSize>({ height: 0, width: 0 });
 
   useEffect(() => {

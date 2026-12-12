@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+
+import { particleVisualConfig } from "@/config/visual";
+import { createCpuParticleRuntime } from "@/lib/cpu-particles/runtime";
+import { createParticleSeeds } from "@/lib/particle-motion";
+import { createParticleObstacleResources } from "@/lib/particle-obstacle-field";
+import { createMorphTargets } from "@/lib/point-cloud-targets";
+import { createPointerParticleInteractionResources } from "@/lib/pointer-particle-interaction";
+
+test("CPU sampling keeps the last partial stride aligned and releases both drawing resources", () => {
+  const sourceCount = particleVisualConfig.density.maxTouchCpuPoints + 1;
+  const positions = Float32Array.from(
+    { length: sourceCount * 3 },
+    (_, i) => i / 1000,
+  );
+  const model = {
+    morphTargets: createMorphTargets(positions, { textTargets: [] }),
+    seeds: createParticleSeeds(sourceCount),
+  };
+  const runtime = createCpuParticleRuntime(model, {
+    touchPrimary: true,
+    canvas2d: false,
+  });
+  const { geometry, material } = runtime.cloud;
+  const released: string[] = [];
+  geometry.addEventListener("dispose", () => released.push("geometry"));
+  material.addEventListener("dispose", () => released.push("material"));
+  try {
+    const moving = runtime.update({
+      currentTargetId: "face",
+      nextTargetId: "settle",
+      blend: 0.5,
+      noise: 0,
+      intensity: 1,
+      pulse: 1,
+      delta: 1 / 60,
+      neighborWeight: 0,
+      inputsChanging: false,
+      pointerFrame: createPointerParticleInteractionResources().frame,
+      obstacleFrame: createParticleObstacleResources().frame,
+    });
+    expect(moving).toBe(false);
+    const output = geometry.getAttribute("position");
+    expect(output.count).toBe(Math.ceil(sourceCount / 2));
+    const last = output.count - 1;
+    const lastZ = (sourceCount - 1) * 3 + 2;
+    expect(output.getZ(last)).toBeCloseTo(
+      (positions[lastZ] + model.morphTargets.settle[lastZ]) / 2,
+      5,
+    );
+  } finally {
+    runtime.dispose();
+  }
+  expect(released.sort()).toEqual(["geometry", "material"]);
+});

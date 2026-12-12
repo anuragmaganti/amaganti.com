@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
-import type { ParticleState } from "@/lib/particle-motion";
+import { lerp } from "@/lib/math";
+import { ripple as pressureRipple } from "@/lib/particle-parameters";
 import type { PointCloudShape } from "@/lib/scene-types";
 
 const POINTER_SMOOTHING = 14;
@@ -8,26 +9,7 @@ const POINTER_PRESENCE_SMOOTHING = 10;
 const POINTER_FLOW_SMOOTHING = 18;
 const POINTER_FLOW_DECAY = 12;
 const POINTER_LENS_RADIUS_PX = 68;
-const POINTER_FLOW_RADIUS = 2.35;
-const POINTER_FLOW_RADIUS_SQUARED = POINTER_FLOW_RADIUS * POINTER_FLOW_RADIUS;
 const POINTER_MAX_SPEED_RADII = 8;
-const POINTER_FLOW_DISPLACEMENT = 0.27;
-const POINTER_FLOW_SWIRL = 0.055;
-const POINTER_LENS_DEPTH = 0.09;
-const POINTER_FLOW_STIFFNESS = 52;
-const POINTER_FLOW_DAMPING = 12.5;
-const POINTER_RETURN_STIFFNESS = 26;
-const POINTER_RETURN_DAMPING = 9.5;
-const POINTER_MAX_OFFSET = 0.36;
-const POINTER_MAX_PARTICLE_SPEED = 4.2;
-const POINTER_MOTION_EPSILON = 0.0005;
-const MAX_PRESSURE_RIPPLES = 2;
-const PRESSURE_RIPPLE_DURATION = 0.95;
-const PRESSURE_RIPPLE_SPEED = 9.4;
-const PRESSURE_RIPPLE_START_RADIUS = 0.16;
-const PRESSURE_RIPPLE_BAND_WIDTH = 0.3;
-const PRESSURE_RIPPLE_DISPLACEMENT = 0.2;
-const PRESSURE_RIPPLE_DEPTH = 0.052;
 
 type PendingPressureRipple = {
   x: number;
@@ -69,12 +51,6 @@ export type PointerParticleInteractionResources = {
   frame: PointerParticleInteractionFrame;
 };
 
-export type PointerParticleFlowState = {
-  active: Uint8Array;
-  offsets: Float32Array;
-  velocities: Float32Array;
-};
-
 export function createPointerParticleInteractionResources(): PointerParticleInteractionResources {
   const ripples: PressureRipple[] = [];
 
@@ -102,16 +78,6 @@ export function createPointerParticleInteractionResources(): PointerParticleInte
       flowVelocity: new THREE.Vector2(),
       ripples,
     },
-  };
-}
-
-export function createPointerParticleFlowState(
-  pointCount: number,
-): PointerParticleFlowState {
-  return {
-    active: new Uint8Array(pointCount),
-    offsets: new Float32Array(pointCount * 3),
-    velocities: new Float32Array(pointCount * 3),
   };
 }
 
@@ -145,7 +111,7 @@ export function queuePressureRipple(
     y: (clientY / Math.max(viewportHeight, 1)) * 2 - 1,
   });
 
-  if (resources.pendingRipples.length > MAX_PRESSURE_RIPPLES) {
+  if (resources.pendingRipples.length > pressureRipple.limit) {
     resources.pendingRipples.shift();
   }
 }
@@ -187,7 +153,13 @@ export function resolvePointerParticleInteractionFrame({
   const flowLerp = 1 - Math.exp(-delta * POINTER_FLOW_SMOOTHING);
 
   advancePressureRipples(resources, delta);
-  updateLocalViewBasis(frame, perspectiveCamera, interactionPlane, cloud, resources);
+  updateLocalViewBasis(
+    frame,
+    perspectiveCamera,
+    interactionPlane,
+    cloud,
+    resources,
+  );
 
   const rippleStrength =
     getPointerRippleWeight(currentShape, nextShape, blend) *
@@ -242,8 +214,7 @@ export function resolvePointerParticleInteractionFrame({
         (pointerCurrent.y - resources.previousPointer.y) *
         Math.max(viewportHeight, 1) *
         0.5;
-      const localUnitsPerPixel =
-        frame.hoverRadius / POINTER_LENS_RADIUS_PX;
+      const localUnitsPerPixel = frame.hoverRadius / POINTER_LENS_RADIUS_PX;
       let targetFlowX =
         (pixelDeltaX * localUnitsPerPixel) / Math.max(delta, 1 / 240);
       let targetFlowY =
@@ -289,239 +260,6 @@ export function resolvePointerParticleInteractionFrame({
   return frame;
 }
 
-export function applyPointerParticleInteraction(
-  particle: ParticleState,
-  particleIndex: number,
-  frame: PointerParticleInteractionFrame,
-  flowState: PointerParticleFlowState,
-  delta: number,
-) {
-  const offsetIndex = particleIndex * 3;
-  const { active, offsets, velocities } = flowState;
-  let offsetX = offsets[offsetIndex];
-  let offsetY = offsets[offsetIndex + 1];
-  let offsetZ = offsets[offsetIndex + 2];
-  let velocityX = velocities[offsetIndex];
-  let velocityY = velocities[offsetIndex + 1];
-  let velocityZ = velocities[offsetIndex + 2];
-  const wasTracked =
-    active[particleIndex] === 1 ||
-    offsetX !== 0 ||
-    offsetY !== 0 ||
-    offsetZ !== 0 ||
-    velocityX !== 0 ||
-    velocityY !== 0 ||
-    velocityZ !== 0;
-  let targetX = 0;
-  let targetY = 0;
-  let targetZ = 0;
-
-  if (frame.hoverActive) {
-    const displacedX = particle.x + offsetX;
-    const displacedY = particle.y + offsetY;
-    const displacedZ = particle.z + offsetZ;
-    const deltaX = displacedX - frame.localPoint.x;
-    const deltaY = displacedY - frame.localPoint.y;
-    const deltaZ = displacedZ - frame.localPoint.z;
-    const planeX = dot3(deltaX, deltaY, deltaZ, frame.localRight);
-    const planeY = dot3(deltaX, deltaY, deltaZ, frame.localUp);
-    const planeDepth = dot3(deltaX, deltaY, deltaZ, frame.localNormal);
-    const radius = frame.hoverRadius;
-    const normalizedRadiusSquared =
-      (planeX * planeX + planeY * planeY) / (radius * radius);
-
-    if (normalizedRadiusSquared < POINTER_FLOW_RADIUS_SQUARED) {
-      const normalizedRadius = Math.sqrt(normalizedRadiusSquared);
-      const depthWeight = smoothstep01(
-        1 - Math.abs(planeDepth) / Math.max(radius * 3.5, 0.001),
-      );
-      const lensWeight =
-        smoothstep01(1 - normalizedRadius / 1.25) * depthWeight;
-      const flowInfluence =
-        smoothstep01(
-          1 -
-            clamp(
-              (normalizedRadius - 1) / (POINTER_FLOW_RADIUS - 1),
-              0,
-              1,
-            ),
-        ) * depthWeight;
-      const flowSpeed = frame.flowVelocity.length();
-      const speedWeight = smoothstep01(
-        clamp(flowSpeed / Math.max(radius * 5, 0.001), 0, 1),
-      );
-      let planeTargetX = 0;
-      let planeTargetY = 0;
-
-      if (flowInfluence > 0 && speedWeight > 0.0001) {
-        const motionX = frame.flowVelocity.x / flowSpeed;
-        const motionY = frame.flowVelocity.y / flowSpeed;
-        const sideX = -motionY;
-        const sideY = motionX;
-        const directionLength = Math.max(normalizedRadius, 0.0001);
-        const seedDirectionLength = Math.max(
-          Math.sqrt(particle.spreadX ** 2 + particle.spreadY ** 2),
-          0.0001,
-        );
-        const radialX =
-          normalizedRadius > 0.0001
-            ? planeX / radius / directionLength
-            : particle.spreadX / seedDirectionLength;
-        const radialY =
-          normalizedRadius > 0.0001
-            ? planeY / radius / directionLength
-            : particle.spreadY / seedDirectionLength;
-        const directionAlong = radialX * motionX + radialY * motionY;
-        const directionSide = radialX * sideX + radialY * sideY;
-        const sampleRadius = Math.max(normalizedRadius, 1);
-        const inverseRadiusSquared = 1 / (sampleRadius * sampleRadius);
-        const directionalViscosity = lerp(
-          0.58,
-          1,
-          smoothstep01((directionAlong + 1) * 0.5),
-        );
-        const potentialWeight =
-          inverseRadiusSquared * flowInfluence * directionalViscosity;
-        const flowAlong =
-          (directionAlong * directionAlong -
-            directionSide * directionSide) *
-          potentialWeight;
-        const flowSide =
-          2 * directionAlong * directionSide * potentialWeight +
-          particle.spreadZ *
-            POINTER_FLOW_SWIRL *
-            flowInfluence *
-            (1 - Math.abs(directionSide));
-        const displacement =
-          radius *
-          POINTER_FLOW_DISPLACEMENT *
-          speedWeight *
-          frame.hoverStrength;
-
-        planeTargetX =
-          (motionX * flowAlong + sideX * flowSide) * displacement;
-        planeTargetY =
-          (motionY * flowAlong + sideY * flowSide) * displacement;
-      }
-
-      const depthTarget =
-        -radius * POINTER_LENS_DEPTH * lensWeight * frame.hoverStrength;
-      targetX =
-        frame.localRight.x * planeTargetX +
-        frame.localUp.x * planeTargetY +
-        frame.localNormal.x * depthTarget;
-      targetY =
-        frame.localRight.y * planeTargetX +
-        frame.localUp.y * planeTargetY +
-        frame.localNormal.y * depthTarget;
-      targetZ =
-        frame.localRight.z * planeTargetX +
-        frame.localUp.z * planeTargetY +
-        frame.localNormal.z * depthTarget;
-    }
-  }
-
-  const targetSquared = targetX ** 2 + targetY ** 2 + targetZ ** 2;
-  const hasHoverInfluence = targetSquared > POINTER_MOTION_EPSILON ** 2;
-
-  if (!hasHoverInfluence && !wasTracked) {
-    applyPressureRipples(particle, frame);
-    return false;
-  }
-
-  const maxOffset = Math.max(
-    frame.hoverRadius * POINTER_MAX_OFFSET,
-    POINTER_MOTION_EPSILON,
-  );
-
-  if (targetSquared > maxOffset ** 2) {
-    const scale = maxOffset / Math.sqrt(targetSquared);
-    targetX *= scale;
-    targetY *= scale;
-    targetZ *= scale;
-  }
-
-  const timestep = Math.min(delta, 1 / 30);
-  const stiffness = hasHoverInfluence
-    ? POINTER_FLOW_STIFFNESS
-    : POINTER_RETURN_STIFFNESS;
-  const damping = hasHoverInfluence
-    ? POINTER_FLOW_DAMPING
-    : POINTER_RETURN_DAMPING;
-
-  velocityX += ((targetX - offsetX) * stiffness - velocityX * damping) * timestep;
-  velocityY += ((targetY - offsetY) * stiffness - velocityY * damping) * timestep;
-  velocityZ += ((targetZ - offsetZ) * stiffness - velocityZ * damping) * timestep;
-
-  const speedSquared = velocityX ** 2 + velocityY ** 2 + velocityZ ** 2;
-  const maxParticleSpeed = Math.max(
-    frame.hoverRadius * POINTER_MAX_PARTICLE_SPEED,
-    0.1,
-  );
-
-  if (speedSquared > maxParticleSpeed ** 2) {
-    const scale = maxParticleSpeed / Math.sqrt(speedSquared);
-    velocityX *= scale;
-    velocityY *= scale;
-    velocityZ *= scale;
-  }
-
-  offsetX += velocityX * timestep;
-  offsetY += velocityY * timestep;
-  offsetZ += velocityZ * timestep;
-
-  const offsetSquared = offsetX ** 2 + offsetY ** 2 + offsetZ ** 2;
-  if (offsetSquared > maxOffset ** 2) {
-    const scale = maxOffset / Math.sqrt(offsetSquared);
-    offsetX *= scale;
-    offsetY *= scale;
-    offsetZ *= scale;
-  }
-
-  const errorSquared =
-    (targetX - offsetX) ** 2 +
-    (targetY - offsetY) ** 2 +
-    (targetZ - offsetZ) ** 2;
-  const moving =
-    errorSquared > POINTER_MOTION_EPSILON ** 2 ||
-    speedSquared > POINTER_MOTION_EPSILON ** 2;
-  if (
-    !hasHoverInfluence &&
-    !moving &&
-    offsetSquared <= POINTER_MOTION_EPSILON ** 2
-  ) {
-    offsetX = 0;
-    offsetY = 0;
-    offsetZ = 0;
-    velocityX = 0;
-    velocityY = 0;
-    velocityZ = 0;
-  }
-
-  offsets[offsetIndex] = offsetX;
-  offsets[offsetIndex + 1] = offsetY;
-  offsets[offsetIndex + 2] = offsetZ;
-  velocities[offsetIndex] = velocityX;
-  velocities[offsetIndex + 1] = velocityY;
-  velocities[offsetIndex + 2] = velocityZ;
-  active[particleIndex] =
-    offsetX !== 0 ||
-    offsetY !== 0 ||
-    offsetZ !== 0 ||
-    velocityX !== 0 ||
-    velocityY !== 0 ||
-    velocityZ !== 0
-      ? 1
-      : 0;
-
-  particle.x += offsetX;
-  particle.y += offsetY;
-  particle.z += offsetZ;
-  applyPressureRipples(particle, frame);
-
-  return moving;
-}
-
 export function getFaceTrackingWeight(
   current: PointCloudShape,
   next: PointCloudShape,
@@ -530,94 +268,6 @@ export function getFaceTrackingWeight(
   const currentWeight = current === "face" ? 1 : 0;
   const nextWeight = next === "face" ? 1 : 0;
   return lerp(currentWeight, nextWeight, mix);
-}
-
-function applyPressureRipples(
-  particle: ParticleState,
-  frame: PointerParticleInteractionFrame,
-) {
-  for (const ripple of frame.ripples) {
-    const deltaX = particle.x - ripple.localPoint.x;
-    const deltaY = particle.y - ripple.localPoint.y;
-    const deltaZ = particle.z - ripple.localPoint.z;
-    const planeX = dot3(deltaX, deltaY, deltaZ, frame.localRight);
-    const planeY = dot3(deltaX, deltaY, deltaZ, frame.localUp);
-    const planeDepth = dot3(deltaX, deltaY, deltaZ, frame.localNormal);
-    const waveRadius =
-      ripple.unitRadius *
-      (PRESSURE_RIPPLE_START_RADIUS + ripple.age * PRESSURE_RIPPLE_SPEED);
-    const bandWidth = ripple.unitRadius * PRESSURE_RIPPLE_BAND_WIDTH;
-    const outerRadius = waveRadius + bandWidth;
-    const innerRadius = Math.max(waveRadius - bandWidth * 1.45, 0);
-    const planeDistanceSquared = planeX * planeX + planeY * planeY;
-
-    if (
-      planeDistanceSquared > outerRadius * outerRadius ||
-      planeDistanceSquared < innerRadius * innerRadius
-    ) {
-      continue;
-    }
-
-    const planeDistance = Math.sqrt(planeDistanceSquared);
-    const bandPosition = (planeDistance - waveRadius) / Math.max(bandWidth, 0.001);
-    const compression = Math.exp(-bandPosition * bandPosition * 4.2);
-    const recovery =
-      bandPosition < 0
-        ? 0.34 * Math.exp(-Math.pow((bandPosition + 0.76) * 2.4, 2))
-        : 0;
-    const attack = smoothstep01(ripple.age / 0.055);
-    const decay =
-      1 -
-      smoothstep01(
-        (ripple.age - PRESSURE_RIPPLE_DURATION * 0.55) /
-          (PRESSURE_RIPPLE_DURATION * 0.45),
-      );
-    const depthWeight = smoothstep01(
-      1 -
-        Math.abs(planeDepth) /
-          Math.max(ripple.unitRadius * 4.25, 0.001),
-    );
-    const wave =
-      (compression - recovery) *
-      attack *
-      decay *
-      depthWeight *
-      ripple.strength;
-
-    if (Math.abs(wave) <= 0.0001) {
-      continue;
-    }
-
-    const seedLength = Math.max(
-      Math.sqrt(particle.spreadX ** 2 + particle.spreadY ** 2),
-      0.0001,
-    );
-    const radialX =
-      planeDistance > 0.0001
-        ? planeX / planeDistance
-        : particle.spreadX / seedLength;
-    const radialY =
-      planeDistance > 0.0001
-        ? planeY / planeDistance
-        : particle.spreadY / seedLength;
-    const displacement =
-      ripple.unitRadius * PRESSURE_RIPPLE_DISPLACEMENT * wave;
-    const depthDisplacement =
-      ripple.unitRadius * PRESSURE_RIPPLE_DEPTH * wave;
-
-    particle.x +=
-      frame.localRight.x * radialX * displacement +
-      frame.localUp.x * radialY * displacement +
-      frame.localNormal.x * depthDisplacement;
-    particle.y +=
-      frame.localRight.y * radialX * displacement +
-      frame.localUp.y * radialY * displacement +
-      frame.localNormal.y * depthDisplacement;
-    particle.z +=
-      frame.localRight.z * radialX * displacement +
-      frame.localUp.z * radialY * displacement +
-      frame.localNormal.z * depthDisplacement;
-  }
 }
 
 function activatePendingRipples({
@@ -641,13 +291,12 @@ function activatePendingRipples({
       continue;
     }
 
-    const ripple =
-      resources.ripplePool.pop() ?? {
-        age: 0,
-        strength: 0,
-        unitRadius: 0,
-        localPoint: new THREE.Vector3(),
-      };
+    const ripple = resources.ripplePool.pop() ?? {
+      age: 0,
+      strength: 0,
+      unitRadius: 0,
+      localPoint: new THREE.Vector3(),
+    };
     const projected = projectNdcPointToLocal(
       pending.x,
       pending.y,
@@ -678,7 +327,7 @@ function activatePendingRipples({
       resources,
     });
 
-    if (resources.ripples.length >= MAX_PRESSURE_RIPPLES) {
+    if (resources.ripples.length >= pressureRipple.limit) {
       const retired = resources.ripples.shift();
       if (retired) resources.ripplePool.push(retired);
     }
@@ -695,7 +344,7 @@ function advancePressureRipples(
     const ripple = resources.ripples[index];
     ripple.age += delta;
 
-    if (ripple.age >= PRESSURE_RIPPLE_DURATION) {
+    if (ripple.age >= pressureRipple.duration) {
       resources.ripples.splice(index, 1);
       resources.ripplePool.push(ripple);
     }
@@ -830,21 +479,4 @@ function getPointerRippleWeight(
     getPointerRippleShapeWeight(next),
     mix,
   );
-}
-
-function dot3(x: number, y: number, z: number, vector: THREE.Vector3) {
-  return x * vector.x + y * vector.y + z * vector.z;
-}
-
-function smoothstep01(value: number) {
-  const clamped = clamp(value, 0, 1);
-  return clamped * clamped * (3 - 2 * clamped);
-}
-
-function lerp(start: number, end: number, progress: number) {
-  return start + (end - start) * progress;
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }

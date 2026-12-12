@@ -57,8 +57,9 @@ function sweep(
       ahead <= 0 ||
       Math.abs(other.position[cross] - card.position[cross]) + EPSILON >=
         card.half[cross] + other.half[cross]
-    )
+    ) {
       continue;
+    }
 
     const gap = Math.max(0, ahead - card.half[axis] - other.half[axis]);
     if (gap >= travel) continue;

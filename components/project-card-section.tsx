@@ -1,35 +1,27 @@
 "use client";
 
-import type { MotionValue } from "motion";
 import { motion, useTransform } from "motion/react";
 import { type CSSProperties, useRef } from "react";
 
 import {
-  getSectionTimelineAttributes,
-  SectionSnapAnchor,
+  PortfolioSectionFrame,
+  type SectionProps,
 } from "@/components/portfolio-section-frame";
 import { ProjectMedia } from "@/components/project-media";
 import type { ProjectEntry } from "@/config/projects";
-import type { SectionDefinition } from "@/config/sections";
 import {
   createProjectImageSizingVariables,
   FloatingProjectCard,
   ProjectActionLink,
   useFloatingProjectStage,
 } from "@/features/floating-projects";
-import type { SceneTimeline } from "@/lib/scene-types";
 
 export function ProjectCardSection({
   project,
   section,
   progress,
   timeline,
-}: {
-  project: ProjectEntry;
-  section: SectionDefinition;
-  progress: MotionValue<number>;
-  timeline: SceneTimeline;
-}) {
+}: SectionProps & { project: ProjectEntry }) {
   const arenaRef = useRef<HTMLDivElement>(null);
   const [sectionStart, sectionEnd] = timeline.sectionRanges[section.id];
   // The shared scene progress is already spring-smoothed. Only the media
@@ -53,13 +45,11 @@ export function ProjectCardSection({
   });
 
   return (
-    <section
-      id={section.id}
-      className="scroll-section scroll-section--project"
-      aria-labelledby={titleId}
-      {...getSectionTimelineAttributes(section, timeline)}
+    <PortfolioSectionFrame
+      section={section}
+      timeline={timeline}
+      headingId={titleId}
     >
-      <SectionSnapAnchor section={section} />
       <div className="section-sticky section-sticky--project">
         <article className="project-float-stage" aria-labelledby={titleId}>
           <div className="project-float-arena" ref={arenaRef}>
@@ -134,6 +124,6 @@ export function ProjectCardSection({
           </div>
         </article>
       </div>
-    </section>
+    </PortfolioSectionFrame>
   );
 }

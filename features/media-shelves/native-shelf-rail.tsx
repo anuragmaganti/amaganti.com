@@ -96,12 +96,12 @@ export function NativeShelfRail({
     let target: number;
     if (event.key === "Home") target = 0;
     else if (event.key === "End") target = items[items.length - 1];
-    else if (event.key === "ArrowRight")
+    else if (event.key === "ArrowRight") {
       target = items.find((left) => left > x + 1) ?? 0;
-    else
+    } else {
       target =
-        items.filter((left) => left < x - 1).at(-1) ??
-        items[items.length - 1];
+        items.filter((left) => left < x - 1).at(-1) ?? items[items.length - 1];
+    }
     viewport.scrollLeft = width + target;
   }
 

@@ -1,3 +1,5 @@
+import { clamp, clamp01 } from "@/lib/math";
+
 const VISIBLE_SLOTS = 8;
 const EDGE_SLOTS = 1.5;
 const PRIMARY_SKILL_STEP_VH = 56;
@@ -20,7 +22,12 @@ export type ViewportSize = {
   width: number;
 };
 
-export type TrackRenderMode = "horizontal" | "vertical" | "bend" | "start" | "end";
+export type TrackRenderMode =
+  | "horizontal"
+  | "vertical"
+  | "bend"
+  | "start"
+  | "end";
 
 type LabelViewport = {
   x: number;
@@ -130,7 +137,10 @@ export function getSkillsScrollHeightVh(
   return 100 + scrollTravel;
 }
 
-export function createTrackGeometry({ height, width }: ViewportSize): TrackGeometry {
+export function createTrackGeometry({
+  height,
+  width,
+}: ViewportSize): TrackGeometry {
   if (height <= 0 || width <= 0) {
     return {
       arcLength: 0,
@@ -151,11 +161,8 @@ export function createTrackGeometry({ height, width }: ViewportSize): TrackGeome
     isMobile ? 20 : 24,
   );
   const rightX =
-    width -
-    clamp(width * 0.034, isMobile ? 16 : 28, isMobile ? 24 : 56);
-  const startX = isMobile
-    ? width * 0.12
-    : clamp(width * 0.1, 72, 128);
+    width - clamp(width * 0.034, isMobile ? 16 : 28, isMobile ? 24 : 56);
+  const startX = isMobile ? width * 0.12 : clamp(width * 0.1, 72, 128);
   const radius = clamp(
     Math.min(width, height) * (isMobile ? 0.07 : 0.085),
     isMobile ? 28 : 48,
@@ -236,12 +243,4 @@ export function smoothstep(min: number, max: number, value: number) {
   const progress = clamp01((value - min) / Math.max(max - min, 0.0001));
 
   return progress * progress * (3 - 2 * progress);
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, value));
-}
-
-function clamp01(value: number) {
-  return clamp(value, 0, 1);
 }

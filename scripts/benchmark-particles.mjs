@@ -1,5 +1,9 @@
 import { chromium } from "@playwright/test";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { writeFile } from "node:fs/promises";
 
 const label = process.env.PARTICLE_BENCHMARK_LABEL ?? "local";
@@ -9,14 +13,27 @@ const externalUrl = process.env.PARTICLE_BENCHMARK_URL;
 const baseUrl = externalUrl ?? `http://127.0.0.1:${port}`;
 const browserChannel = process.env.PARTICLE_BENCHMARK_BROWSER_CHANNEL;
 const headless = process.env.PARTICLE_BENCHMARK_HEADLESS !== "false";
-const backendPreference =
-  process.env.PARTICLE_BENCHMARK_BACKEND ?? "auto";
+const backendPreference = process.env.PARTICLE_BENCHMARK_BACKEND ?? "auto";
 const outputPath =
   process.env.PARTICLE_BENCHMARK_OUTPUT ??
-  `/tmp/portfolio-particle-benchmark-${label}.json`;
+  join(tmpdir(), `portfolio-particle-benchmark-${label}.json`);
 const scenarioDurationMs = Number(
   process.env.PARTICLE_BENCHMARK_DURATION_MS ?? 8_000,
 );
+
+if (
+  !Number.isInteger(runCount) ||
+  runCount < 1 ||
+  !Number.isFinite(scenarioDurationMs) ||
+  scenarioDurationMs <= 0
+) {
+  throw new Error(
+    "Set a positive benchmark duration and a positive integer run count.",
+  );
+}
+if (!["auto", "gpu", "cpu"].includes(backendPreference)) {
+  throw new Error("Choose auto, gpu or cpu for PARTICLE_BENCHMARK_BACKEND.");
+}
 
 const profiles = [
   {
@@ -37,7 +54,7 @@ const profiles = [
   },
 ];
 
-const server = externalUrl ? null : await startServer(port);
+const server = externalUrl ? null : startServer(port);
 let browser;
 
 try {
@@ -64,16 +81,16 @@ try {
 
   const report = {
     label,
-    commit: readCommit(),
+    commit: externalUrl ? null : readCommit(),
     generatedAt: new Date().toISOString(),
     scenario: {
       id: "project-scroll",
       durationMs: scenarioDurationMs,
       description:
-        "Linear native-scroll traversal from the Projects particle title through every project card to Skills.",
+        "Linear scroll from the first project through the remaining projects to Skills.",
     },
     caveat:
-      "The mobile profile is Chromium device emulation with CPU throttling, not physical iOS Safari hardware.",
+      "The mobile profile uses Chromium device emulation with CPU throttling.",
     runner: {
       browserChannel: browserChannel ?? "bundled-chromium",
       headless,
@@ -112,7 +129,7 @@ async function runBenchmark(browserInstance, profile) {
       window.__portfolioParticleBackendPreference = backend;
     }, backendPreference);
     await page.goto(baseUrl, { waitUntil: "networkidle" });
-    await page.waitForSelector(".scene-frame canvas");
+    await page.waitForSelector(".scene-frame canvas[data-particle-backend]");
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(1_000);
 
@@ -134,16 +151,21 @@ async function runBenchmark(browserInstance, profile) {
             : "unavailable",
       };
     });
-    const beforeMetrics = indexMetrics(await cdp.send("Performance.getMetrics"));
+    const beforeMetrics = indexMetrics(
+      await cdp.send("Performance.getMetrics"),
+    );
     const scenario = await page.evaluate(async (durationMs) => {
       const firstProject = document.querySelector(
-        '.scroll-section--project[data-portfolio-section-id]',
+        ".scroll-section--project[data-portfolio-section-id]",
       );
       const skills = document.querySelector(
         '[data-portfolio-section-id="skills-stage"]',
       );
 
-      if (!(firstProject instanceof HTMLElement) || !(skills instanceof HTMLElement)) {
+      if (
+        !(firstProject instanceof HTMLElement) ||
+        !(skills instanceof HTMLElement)
+      ) {
         throw new Error("Benchmark sections were not found.");
       }
 
@@ -247,7 +269,9 @@ async function runBenchmark(browserInstance, profile) {
       projectCount: scenario.projectCount,
     };
   } finally {
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => {});
+    await cdp
+      .send("Emulation.setCPUThrottlingRate", { rate: 1 })
+      .catch(() => {});
     await cdp.detach().catch(() => {});
     await context.close();
   }
@@ -271,7 +295,10 @@ function aggregateRuns(runs) {
   ];
 
   return Object.fromEntries(
-    paths.map((path) => [path.join("."), median(runs.map((run) => readPath(run, path)))]),
+    paths.map((path) => [
+      path.join("."),
+      median(runs.map((run) => readPath(run, path))),
+    ]),
   );
 }
 
@@ -299,11 +326,17 @@ function countAbove(samples, threshold) {
 function percentile(samples, ratio) {
   if (!samples.length) return 0;
   const sorted = [...samples].sort((left, right) => left - right);
-  return round(sorted[Math.min(Math.floor(sorted.length * ratio), sorted.length - 1)]);
+  return round(
+    sorted[Math.min(Math.floor(sorted.length * ratio), sorted.length - 1)],
+  );
 }
 
 function median(samples) {
-  return percentile(samples, 0.5);
+  const sorted = [...samples].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[middle]
+    : round((sorted[middle - 1] + sorted[middle]) / 2);
 }
 
 function readPath(value, path) {
@@ -319,48 +352,33 @@ function round(value) {
 }
 
 function readCommit() {
-  return execFileSync("git", ["rev-parse", "HEAD"], {
-    encoding: "utf8",
-  }).trim();
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : null;
 }
 
 function startServer(serverPort) {
-  const child = spawn(
-    "npm",
-    ["run", "start", "--", "--hostname", "127.0.0.1", "-p", String(serverPort)],
+  const cli = fileURLToPath(import.meta.resolve("next/dist/bin/next"));
+  return spawn(
+    process.execPath,
+    [cli, "start", "--hostname", "127.0.0.1", "-p", String(serverPort)],
     {
-      cwd: process.cwd(),
-      detached: true,
       env: { ...process.env, NODE_ENV: "production" },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", process.stderr, process.stderr],
     },
   );
-
-  child.stdout.on("data", (chunk) => process.stderr.write(chunk));
-  child.stderr.on("data", (chunk) => process.stderr.write(chunk));
-  return child;
 }
 
-async function stopServer(serverProcess) {
-  if (!serverProcess?.pid || serverProcess.exitCode !== null) return;
-
-  try {
-    process.kill(-serverProcess.pid, "SIGTERM");
-  } catch {
+async function stopServer(child) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) {
     return;
   }
-
-  await Promise.race([
-    new Promise((resolve) => serverProcess.once("exit", resolve)),
-    new Promise((resolve) => setTimeout(resolve, 2_000)),
-  ]);
-
-  if (serverProcess.exitCode === null) {
-    try {
-      process.kill(-serverProcess.pid, "SIGKILL");
-    } catch {
-      // The process group already exited.
-    }
+  const exited = once(child, "exit");
+  child.kill("SIGTERM");
+  const timeout = setTimeout(() => child.kill("SIGKILL"), 2000);
+  try {
+    await exited;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -368,6 +386,9 @@ async function waitForServer(url) {
   const deadline = Date.now() + 30_000;
 
   while (Date.now() < deadline) {
+    if (server && server.exitCode !== null) {
+      throw new Error(`Next.js exited with status ${server.exitCode}`);
+    }
     try {
       const response = await fetch(url, { method: "HEAD" });
       if (response.ok) return;

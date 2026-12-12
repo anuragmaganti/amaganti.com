@@ -10,7 +10,7 @@ import type {
 
 const capturedAt = "2026-07-28";
 
-export const mediaShelfOrder = ["books", "movies", "tv-shows"] as const;
+const mediaShelfOrder = ["books", "movies", "tv-shows"] as const;
 
 // Change any value to "newest-first", "alphabetical", or "manual".
 // "manual" preserves the order authored in that category's catalog file.
@@ -93,13 +93,12 @@ const mediaShelfCatalog: Record<MediaShelfId, MediaShelfDefinition> = {
   },
 };
 
-export const mediaShelves: readonly MediaShelfDefinition[] = mediaShelfOrder.map(
-  (id) => {
+export const mediaShelves: readonly MediaShelfDefinition[] =
+  mediaShelfOrder.map((id) => {
     const shelf = mediaShelfCatalog[id];
 
     return {
       ...shelf,
       items: sortMediaShelfItems(shelf.items, mediaShelfSortModes[id]),
     };
-  },
-);
+  });

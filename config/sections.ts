@@ -16,14 +16,6 @@ type SectionLayout =
   | "media-shelves"
   | "outro";
 
-export type BuiltInSectionRendererId =
-  | "intro"
-  | "content"
-  | "particle-text"
-  | "project-card"
-  | "skills"
-  | "outro";
-
 type SectionRenderDefinition =
   | { type: "intro" }
   | { type: "content"; contentId: ContentSectionId }
@@ -31,9 +23,9 @@ type SectionRenderDefinition =
   | { type: "project-card"; projectSlug: ProjectSlug }
   | { type: "skills" }
   | { type: "outro" }
-  | { type: "custom"; rendererId: string };
+  | { type: "media-shelves" };
 
-export type SceneBeatDefinition = {
+type SceneBeatDefinition = {
   key: string;
   presetId: ScenePresetId;
   durationWeight: number;
@@ -49,13 +41,7 @@ export type SectionDefinition = {
   sceneBeats: readonly SceneBeatDefinition[];
 };
 
-export function defineSection<const Section extends SectionDefinition>(
-  section: Section,
-) {
-  return section;
-}
-
-export function sceneBeat(
+function sceneBeat(
   key: string,
   presetId: ScenePresetId,
   durationWeight: number,
@@ -64,19 +50,17 @@ export function sceneBeat(
   return { key, presetId, durationWeight, transitionEasing };
 }
 
-function createProjectSection<const Project extends ProjectEntry>(
+function createProjectSection<const Project extends (typeof projects)[number]>(
   project: Project,
   nextProject: ProjectEntry | undefined,
 ): SectionDefinition & { id: Project["slug"] } {
-  const currentPresetId = `project-${project.particlePreset}` as ScenePresetId;
-  const nextPresetId = nextProject
-    ? (`project-${nextProject.particlePreset}` as ScenePresetId)
-    : currentPresetId;
+  const currentPresetId: ScenePresetId = `project-${project.particlePreset}`;
+  const nextPresetId: ScenePresetId = `project-${nextProject?.particlePreset ?? project.particlePreset}`;
 
   return {
     id: project.slug,
     layout: "project",
-    render: { type: "project-card", projectSlug: project.slug as ProjectSlug },
+    render: { type: "project-card", projectSlug: project.slug },
     snapLocalProgress: 0,
     sceneBeats: [
       sceneBeat(`project:${project.slug}:hold`, currentPresetId, 70),
@@ -89,20 +73,20 @@ function createProjectSection<const Project extends ProjectEntry>(
 const finalProject = projects.at(-1);
 
 if (!finalProject) {
-  throw new Error("At least one project is required to build the section registry.");
+  throw new Error(
+    "At least one project is required to build the section registry.",
+  );
 }
 
-// These two arrays are the template's explicit insertion points. Add ordinary
-// or custom sections here; project sections continue to derive from `projects`.
 export const sectionsBeforeProjects = [
-  defineSection({
+  {
     id: "intro",
     layout: "intro",
     render: { type: "intro" },
     ariaLabel: "Point cloud introduction",
     sceneBeats: [sceneBeat("intro", "intro-face", 1)],
-  }),
-  defineSection({
+  },
+  {
     id: "about-stage",
     layout: "content",
     render: { type: "content", contentId: "about-me" },
@@ -112,8 +96,8 @@ export const sectionsBeforeProjects = [
       sceneBeat("about-transform", "about-transform", 44),
       sceneBeat("about-title", "about-title", 112),
     ],
-  }),
-  defineSection({
+  },
+  {
     id: "projects-stage",
     layout: "transform",
     render: { type: "particle-text", touchHint: "Hold a card to move it" },
@@ -124,7 +108,7 @@ export const sectionsBeforeProjects = [
       sceneBeat("projects-hero", "projects-hero", 50),
       sceneBeat("projects-reveal", "projects-reveal", 100),
     ],
-  }),
+  },
 ] as const satisfies readonly SectionDefinition[];
 
 const projectSections = projects.map((project, index) =>
@@ -132,7 +116,7 @@ const projectSections = projects.map((project, index) =>
 );
 
 export const sectionsAfterProjects = [
-  defineSection({
+  {
     id: "skills-stage",
     layout: "skills",
     render: { type: "skills" },
@@ -146,17 +130,17 @@ export const sectionsAfterProjects = [
       sceneBeat("skills-ambient", "skills-ambient", 87),
       sceneBeat("skills-media-handoff", "skills-ambient", 5),
     ],
-  }),
-  defineSection({
+  },
+  {
     id: "media-shelves-stage",
     layout: "media-shelves",
-    render: { type: "custom", rendererId: "media-shelves" },
+    render: { type: "media-shelves" },
     ariaLabel: "Favorite books, movies, and TV shows",
     sceneBeats: [
       sceneBeat("media-shelves-ambient", "media-shelves-ambient", 1),
     ],
-  }),
-  defineSection({
+  },
+  {
     id: "outro",
     layout: "outro",
     render: { type: "outro" },
@@ -170,7 +154,7 @@ export const sectionsAfterProjects = [
       ),
       sceneBeat("contact", "outro-face", 32),
     ],
-  }),
+  },
 ] as const satisfies readonly SectionDefinition[];
 
 export const portfolioSections = [

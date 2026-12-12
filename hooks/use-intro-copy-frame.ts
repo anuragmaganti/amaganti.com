@@ -31,7 +31,9 @@ export function useIntroCopyFrame(invalidate: () => void) {
 
       const stageRect = stage.getBoundingClientRect();
       const shellRect = shell.getBoundingClientRect();
-      const blockRects = copyBlocks.map((block) => block.getBoundingClientRect());
+      const blockRects = copyBlocks.map((block) =>
+        block.getBoundingClientRect(),
+      );
       const visualLeft = Math.min(...blockRects.map((rect) => rect.left));
       const visualRight = Math.max(...blockRects.map((rect) => rect.right));
       const visualTop = Math.min(...blockRects.map((rect) => rect.top));
@@ -44,8 +46,10 @@ export function useIntroCopyFrame(invalidate: () => void) {
       const scrollTransform = new DOMMatrixReadOnly(
         getComputedStyle(copy.parentElement!).transform,
       );
-      const left = visualLeft + shellLayoutLeft - shellRect.left - scrollTransform.m41;
-      const right = visualRight + shellLayoutLeft - shellRect.left - scrollTransform.m41;
+      const left =
+        visualLeft + shellLayoutLeft - shellRect.left - scrollTransform.m41;
+      const right =
+        visualRight + shellLayoutLeft - shellRect.left - scrollTransform.m41;
       const top = visualTop + shellLayoutTop - shellRect.top;
       const bottom = visualBottom + shellLayoutTop - shellRect.top;
 

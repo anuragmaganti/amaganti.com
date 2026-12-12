@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  type RefObject,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, type RefObject } from "react";
 
 import type {
   MediaShelfDefinition,
@@ -28,10 +23,7 @@ function getDevicePixelRatio() {
   return Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
 }
 
-function loadAndDecodeArtwork(
-  item: MediaShelfItem,
-  priority: ArtworkPriority,
-) {
+function loadAndDecodeArtwork(item: MediaShelfItem, priority: ArtworkPriority) {
   const sources = getMediaArtworkSources(item);
   const src = getPreferredMediaArtworkSource(item, getDevicePixelRatio());
   const existingRequest = artworkRequests.get(src);

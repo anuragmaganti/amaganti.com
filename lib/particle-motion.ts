@@ -1,3 +1,6 @@
+import { lerp } from "@/lib/math";
+import type { ParticleFrame } from "@/lib/particle-runtime";
+
 export type ParticleState = {
   x: number;
   y: number;
@@ -25,20 +28,17 @@ export function createParticleSeeds(pointCount: number) {
 export function sampleParticlePosition(
   particle: ParticleState,
   index: number,
-  offset: number,
   shapeFrom: Float32Array,
   shapeTo: Float32Array,
-  blend: number,
-  noise: number,
-  intensity: number,
-  pulse: number,
+  { blend, noise, intensity, pulse }: ParticleFrame,
   seeds: Float32Array,
 ) {
+  const offset = index * 3;
   particle.x = lerp(shapeFrom[offset], shapeTo[offset], blend);
   particle.y = lerp(shapeFrom[offset + 1], shapeTo[offset + 1], blend);
   particle.z = lerp(shapeFrom[offset + 2], shapeTo[offset + 2], blend);
 
-  const drift = noise * (0.01 + (index % 5) * 0.0012) * intensity * pulse;
+  const drift = noise * particleDrift(index) * intensity * pulse;
   const seedA = seeds[index * 2];
   const seedB = seeds[index * 2 + 1];
 
@@ -50,11 +50,11 @@ export function sampleParticlePosition(
   particle.z += particle.spreadZ * drift * 1.15;
 }
 
+export function particleDrift(index: number) {
+  return 0.01 + (index % 5) * 0.0012;
+}
+
 function hash(index: number, seed: number) {
   const value = Math.sin(index * 12.9898 + seed * 78.233) * 43758.5453123;
   return value - Math.floor(value);
-}
-
-function lerp(start: number, end: number, progress: number) {
-  return start + (end - start) * progress;
 }

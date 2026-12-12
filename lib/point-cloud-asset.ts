@@ -8,7 +8,14 @@ export function parsePointCloudBuffer(buffer: ArrayBuffer) {
     throw new Error("Point cloud asset must contain Float32 XYZ triplets");
   }
 
-  return new Float32Array(buffer);
+  const points = new Float32Array(buffer);
+  // A single non-finite coordinate poisons the bounds of every morph target.
+  for (let i = 0; i < points.length; i++) {
+    if (!Number.isFinite(points[i])) {
+      throw new Error(`Invalid coordinate at point ${Math.floor(i / 3)}`);
+    }
+  }
+  return points;
 }
 
 export function samplePositions(

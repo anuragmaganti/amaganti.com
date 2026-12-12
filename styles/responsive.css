@@ -51,8 +51,7 @@
   .content-stage-overlay--top-overlay .content-stage-overlay__shell {
     width: min(100%, 34rem);
     height: 100svh;
-    padding: clamp(7rem, 24svh, 13rem)
-      max(1.25rem, env(safe-area-inset-right))
+    padding: clamp(7rem, 24svh, 13rem) max(1.25rem, env(safe-area-inset-right))
       calc(5.5rem + env(safe-area-inset-bottom))
       max(1.25rem, env(safe-area-inset-left));
     display: flex;

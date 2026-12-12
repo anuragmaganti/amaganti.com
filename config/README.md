@@ -1,66 +1,38 @@
-# Template configuration
+# Content and assets
 
-This directory is the supported customization boundary for portfolio owners.
-Rendering components should consume these values rather than define editable
-copy or visual preferences themselves.
+| File                                       | What it controls                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| [site.ts](site.ts)                         | Metadata, intro text, contact links, and social preview              |
+| [content-sections.ts](content-sections.ts) | About paragraphs, inline links, and reveal timing                    |
+| [projects.ts](projects.ts)                 | Project copy, links, artwork, order, card layout, and particle field |
+| [skills.ts](skills.ts)                     | Primary skills and the curved technology track                       |
+| [media-shelves.ts](media-shelves.ts)       | Shelf order and sorting                                              |
+| [visual.ts](visual.ts)                     | Default theme, point budget, scan orientation, and particle titles   |
+| [scene-presets.ts](scene-presets.ts)       | Camera and cloud poses                                               |
+| [sections.ts](sections.ts)                 | Section order, snap positions, and scene transitions                 |
 
-## Owner content
+## Change a project
 
-- `site.ts`: identity, metadata, intro copy, and outro links.
-- `projects.ts`: project content and display order.
-- `content-sections.ts`: About and future editorial section content.
-- `skills.ts`: the primary Skills rail and technology ticker.
-- `media-shelves.ts`: shelf order, metadata sources, and sort modes.
-- `media/`: rich Books, Movies, and TV Shows catalog entries and artwork.
+Keep each slug unique and stable. Adding an entry to `projects` also creates a section and its transition to the following project. Keep at least one project.
 
-Array order is display order. Keep project slugs, content ids, and skill ids
-unique because they are used as stable section and accessibility identifiers.
+Place screenshots and video posters under [public/projects](../public/projects). Supply intrinsic dimensions and alt text. For video projects the screenshot doubles as the fallback if playback fails. Pick a [card layout](../features/floating-projects/config.ts) and a [particle field](../lib/project-field-presets.ts). A new field needs both a geometry preset and a matching camera pose in `projectScenePresets`.
 
-Project images and optional videos belong in `public/projects/`. Always provide
-the image or video poster's intrinsic width and height and a useful accessible
-description. Video entries use the image as a loading-failure fallback. Select one of the typed
-`floatingLayout` values for the starting card composition and one of the typed
-`particlePreset` values for the field behind each card.
+## Update the shelves
 
-## `visual.ts`
+Edit [books](media/books.ts), [movies](media/movies.ts), or [TV shows](media/tv-shows.ts). The sort modes are `oldest-first`, `newest-first`, `alphabetical`, and `manual`. Manual mode preserves the array order.
 
-Change the default theme, particle title labels and typography, head asset, and
-high-level particle tuning here.
+Run `npm run media:sync` after adding or removing an entry or changing an artwork source. The script downloads the catalog and creates content-hashed WebP files in three sizes. It publishes the manifest after writing the covers and removes obsolete generated files. Commit the catalog changes, [manifest](media/artwork-manifest.json), and [local covers](../public/media-shelves) together.
 
-- `maxPoints` controls shared cloud density. The shipped asset and layouts are
-  characterized at 8,000 points.
-- `pointSizeScale` and `noiseScale` are global multipliers. Start within
-  `0.75 -> 1.25` to avoid changing the composition's character.
-- Pointer and card repulsion strengths are multipliers; `0` disables an effect
-  and `1` preserves the authored behavior.
-- Text `fillDensity` reserves particles for solid letterforms. `haloDensity`
-  controls the available edge dispersion, while `haloRadius` controls its
-  distance.
-- The head asset is raw little-endian `Float32` XYZ triplets. Its orientation is
-  applied before normalization. The root template guide documents replacement
-  and the included PLY conversion command.
+## Add a section
 
-Low-level projection, smoothing, and allocation-sensitive render-loop constants
-remain internal by design.
+Define its renderer and weighted scene beats in [sections.ts](sections.ts). A beatless section holds the previous scene. A new renderer type also requires a case in [PortfolioSectionRenderer](../components/portfolio-experience.tsx). Use [PortfolioSectionFrame](../components/portfolio-section-frame.tsx) for the enclosing element and keep a real heading in the DOM for particle titles.
 
-## Media shelves
+## Replace the scan
 
-The shelves use a static catalog so the portfolio can load without third-party
-metadata requests. Add, remove, or manually reorder entries in `media/books.ts`,
-`media/movies.ts`, and `media/tv-shows.ts`. Each cover casts a CSS shadow on the
-ledge and shows its title on hover or tap. The catalog helpers in
-`media/define-catalog.ts` supply repeated fields such as item kind, creator
-labels, default TV metadata, and standard movie artwork dimensions.
+```sh
+npm run point-cloud:convert -- path/to/scan.ply public/models/face-points.bin
+```
 
-After changing a catalog entry or its artwork source, run `npm run media:sync`.
-The command generates content-hashed WebP variants in `public/media-shelves/`
-and updates `media/artwork-manifest.json`; commit both outputs with the catalog
-change. The manifest is intentionally compact generated data. Runtime shelves
-use only those local assets, while the source URL stays in the catalog as
-provenance and as input for future syncs.
+The binary format is headerless little-endian XYZ triplets of 32-bit floats. A point occupies 12 bytes. The loader samples the source up to `density.maxPoints`, applies X, Y, and Z rotations in radians, then normalizes the result. Adjust the orientation in `particleVisualConfig.headAsset`. The renderer handles viewport fitting.
 
-`mediaShelfOrder` in `media-shelves.ts` controls the three row order. Change a
-value in `mediaShelfSortModes` to `oldest-first`, `newest-first`,
-`alphabetical`, or `manual`. The `manual` mode preserves the array order in that
-category's catalog file. Each entry keeps rich metadata and a stable source id
-for future detail panels without introducing a runtime API dependency.
+Run `npm run test:unit` to check assets and geometry. Review both themes before updating any [visual baselines](../tests/visual.spec.ts-snapshots) with `npm run test:e2e:update`.

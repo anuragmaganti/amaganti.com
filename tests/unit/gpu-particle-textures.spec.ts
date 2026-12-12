@@ -3,16 +3,12 @@ import { expect, test } from "@playwright/test";
 import {
   createGpuParticleGeometry,
   createParticleTextureSet,
-} from "../lib/gpu-particles/textures";
-import type { PointCloudTargetId } from "../lib/scene-types";
+} from "@/lib/gpu-particles/textures";
+import type { PointCloudTargetId } from "@/lib/scene-types";
 
 test.describe("GPU particle data", () => {
   test("packs authored targets and deterministic seeds into square textures", () => {
-    const positions = new Float32Array([
-      1, 2, 3,
-      4, 5, 6,
-      7, 8, 9,
-    ]);
+    const positions = new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     const textureSet = createParticleTextureSet({
       morphTargets: { face: positions } as Record<
         PointCloudTargetId,
@@ -43,11 +39,7 @@ test.describe("GPU particle data", () => {
 
   test("maps each rendered point to the center of its simulation texel", () => {
     const geometry = createGpuParticleGeometry(
-      new Float32Array([
-        0, 0, 0,
-        1, 1, 1,
-        2, 2, 2,
-      ]),
+      new Float32Array([0, 0, 0, 1, 1, 1, 2, 2, 2]),
       2,
     );
 

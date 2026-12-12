@@ -1,9 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 
-import { projects, type ProjectEntry } from "../config/projects";
-import { themeConfig, type PortfolioTheme } from "../config/visual";
+import { projects, type ProjectEntry } from "@/config/projects";
+import {
+  particleVisualConfig,
+  themeConfig,
+  type PortfolioTheme,
+} from "@/config/visual";
 
-export type { PortfolioTheme } from "../config/visual";
+export type { PortfolioTheme } from "@/config/visual";
 
 // Keep a sample of each action layout even if the projects are reordered.
 export const projectSamples: readonly ProjectEntry[] = projects.filter(
@@ -50,7 +54,8 @@ export async function openPortfolio(
 
   const pointCloudResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/models/face-points.bin") && response.ok(),
+      response.url().endsWith(particleVisualConfig.headAsset.path) &&
+      response.ok(),
   );
 
   await page.goto("/");
@@ -62,7 +67,9 @@ export async function openPortfolio(
     ),
   );
   await expect(page.locator(".scene-frame canvas")).toBeVisible();
-  await page.waitForTimeout(350);
+  await page.waitForFunction(
+    () => (window.__portfolioSceneDiagnostics?.frameCount ?? 0) > 0,
+  );
 }
 
 export async function scrollToSection(
@@ -126,7 +133,17 @@ export async function scrollToSection(
       )
       .toBe(true);
   }
-  await page.waitForTimeout(650);
+
+  // The DOM scroll is immediate, but the scene follows it with a spring.
+  await page.waitForFunction(() => {
+    const scene = window.__portfolioSceneDiagnostics;
+    const shell = document.querySelector<HTMLElement>(".portfolio-shell");
+    if (!scene || !shell) return false;
+    const travel = Math.max(shell.scrollHeight - window.innerHeight, 1);
+    return (
+      Math.abs(scene.progress * travel + shell.getBoundingClientRect().top) < 2
+    );
+  });
 }
 
 export async function expectNoHorizontalOverflow(page: Page) {
@@ -135,7 +152,9 @@ export async function expectNoHorizontalOverflow(page: Page) {
     scrollWidth: document.documentElement.scrollWidth,
   }));
 
-  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
+  expect(dimensions.scrollWidth).toBeLessThanOrEqual(
+    dimensions.clientWidth + 1,
+  );
 }
 
 export async function expectActiveParticleObstacle(page: Page, id: string) {

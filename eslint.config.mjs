@@ -5,12 +5,6 @@ import nextTypeScript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextCoreWebVitals,
   ...nextTypeScript,
+  { rules: { curly: ["error", "multi-line"] } },
   globalIgnores([".next/**", "playwright-report/**", "test-results/**"]),
-  {
-    files: ["components/scene-canvas.tsx"],
-    rules: {
-      // React's immutability rule cannot model react-three-fiber's imperative frame loop.
-      "react-hooks/immutability": "off",
-    },
-  },
 ]);

@@ -1,10 +1,9 @@
+import {
+  getMediaArtworkKey,
+  readArtworkManifest,
+} from "@/config/media/artwork";
 import artworkManifest from "@/config/media/artwork-manifest.json";
-import { getMediaArtworkKey } from "@/config/media/artwork";
-import type {
-  MediaArtworkManifest,
-  MediaArtworkVariant,
-  MediaShelfItem,
-} from "@/config/media/types";
+import type { MediaArtworkVariant, MediaShelfItem } from "@/config/media/types";
 
 type MediaArtworkSources = {
   src: string;
@@ -12,30 +11,27 @@ type MediaArtworkSources = {
   variants: readonly MediaArtworkVariant[];
 };
 
-const manifest = artworkManifest as unknown as MediaArtworkManifest;
-const localArtwork = Object.fromEntries(
+const manifest = readArtworkManifest(artworkManifest);
+const localArtwork = new Map<string, MediaArtworkSources>(
   Object.entries(manifest).map(([key, variants]) => [
     key,
     {
-      src: variants[1]?.[0] ?? variants[0]?.[0] ?? "",
-      srcSet: variants
-        .map(([src], index) => `${src} ${index + 1}x`)
-        .join(", "),
+      src: variants[1][0],
+      srcSet: variants.map(([src], index) => `${src} ${index + 1}x`).join(", "),
       variants,
     },
   ]),
-) as Readonly<Record<string, MediaArtworkSources>>;
+);
 
 export function getMediaArtworkSources(
   item: MediaShelfItem,
 ): MediaArtworkSources {
-  return (
-    localArtwork[getMediaArtworkKey(item)] ?? {
-      src: item.artwork.src,
-      srcSet: "",
-      variants: [[item.artwork.src, item.artwork.width, item.artwork.height]],
-    }
-  );
+  const key = getMediaArtworkKey(item);
+  const sources = localArtwork.get(key);
+  if (!sources) {
+    throw new Error(`Missing artwork for ${key}. Run npm run media:sync.`);
+  }
+  return sources;
 }
 
 export function getPreferredMediaArtworkSource(
@@ -48,5 +44,5 @@ export function getPreferredMediaArtworkSource(
     Math.max(0, Math.ceil(devicePixelRatio) - 1),
   );
 
-  return variants[densityIndex]?.[0] ?? variants[0]?.[0] ?? item.artwork.src;
+  return variants[densityIndex][0];
 }

@@ -1,19 +1,23 @@
 "use client";
 
 import type { MotionValue } from "motion";
-import { motion, useMotionTemplate, useMotionValue, useTransform } from "motion/react";
+import {
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useTransform,
+} from "motion/react";
 import { useEffect, useRef } from "react";
 
 import {
-  getSectionTimelineAttributes,
-  SectionSnapAnchor,
+  PortfolioSectionFrame,
+  type SectionProps,
 } from "@/components/portfolio-section-frame";
 import type {
   ContentParagraph,
   ContentSectionEntry,
 } from "@/config/content-sections";
-import type { SectionDefinition } from "@/config/sections";
-import type { SceneTimeline } from "@/lib/scene-types";
+
 function renderContentSegments(
   paragraph: ContentParagraph,
   pointerEvents: MotionValue<"auto" | "none">,
@@ -71,9 +75,10 @@ function ContentStageOverlay({
         shell.clientHeight -
         parseFloat(styles.paddingTop) -
         parseFloat(styles.paddingBottom);
-      const travel = styles.display === "flex"
-        ? Math.max(0, copy.scrollHeight - available)
-        : 0;
+      const travel =
+        styles.display === "flex"
+          ? Math.max(0, copy.scrollHeight - available)
+          : 0;
       overflow.set(travel);
       section.style.setProperty("--content-overflow", `${travel}px`);
     };
@@ -162,9 +167,7 @@ function ContentStageParagraph({
   const filter = useMotionTemplate`blur(${blur}px)`;
 
   return (
-    <motion.p
-      style={{ opacity, x, y, filter, pointerEvents }}
-    >
+    <motion.p style={{ opacity, x, y, filter, pointerEvents }}>
       {renderContentSegments(paragraph, pointerEvents)}
     </motion.p>
   );
@@ -175,33 +178,24 @@ export function ParticleContentSection({
   content,
   progress,
   timeline,
-}: {
-  section: SectionDefinition;
-  content?: ContentSectionEntry;
-  progress: MotionValue<number>;
-  timeline: SceneTimeline;
-}) {
+}: SectionProps & { content: ContentSectionEntry }) {
   const headingId = `${section.id}-heading`;
 
   return (
-    <section
-      id={section.id}
-      className={`scroll-section scroll-section--${section.layout}`}
-      aria-labelledby={headingId}
-      {...getSectionTimelineAttributes(section, timeline)}
+    <PortfolioSectionFrame
+      section={section}
+      timeline={timeline}
+      headingId={headingId}
     >
-      <SectionSnapAnchor section={section} />
       <h2 className="sr-only" id={headingId}>
-        {content?.title ?? section.ariaLabel ?? "Content section"}
+        {content.title}
       </h2>
-      {content ? (
-        <ContentStageOverlay
-          content={content}
-          sectionRange={timeline.sectionRanges[section.id]}
-          progress={progress}
-        />
-      ) : null}
+      <ContentStageOverlay
+        content={content}
+        sectionRange={timeline.sectionRanges[section.id]}
+        progress={progress}
+      />
       <div className="section-sticky section-sticky--content" />
-    </section>
+    </PortfolioSectionFrame>
   );
 }

@@ -5,8 +5,8 @@ import {
   type FloatingProjectCardRole,
   type FloatingProjectLayoutPresetId,
 } from "@/features/floating-projects/config";
-
 import { FLOATING_PROJECT_SIMULATION } from "@/features/floating-projects/simulation";
+import { clamp } from "@/lib/math";
 
 export type FloatingProjectArenaSize = {
   width: number;
@@ -15,15 +15,13 @@ export type FloatingProjectArenaSize = {
 
 export type FloatingProjectCardSize = FloatingProjectArenaSize;
 
-export type FloatingProjectCardPlacement = {
+type FloatingProjectCardPlacement = {
   x: number;
   y: number;
   angle: number;
 };
 
-export type PreservedFloatingProjectPlacement = FloatingProjectCardPlacement;
-
-export type FloatingProjectCardPlacements = Record<
+type FloatingProjectCardPlacements = Record<
   FloatingProjectCardRole,
   FloatingProjectCardPlacement
 >;
@@ -91,7 +89,7 @@ export function createFloatingProjectCardPlacements(
   arena: FloatingProjectArenaSize,
   cardSizes: Record<FloatingProjectCardRole, FloatingProjectCardSize>,
   preserved: Partial<
-    Record<FloatingProjectCardRole, PreservedFloatingProjectPlacement>
+    Record<FloatingProjectCardRole, FloatingProjectCardPlacement>
   > | null,
   presetId: FloatingProjectLayoutPresetId,
   columns = fitsColumns(arena.width, cardSizes),
@@ -236,8 +234,4 @@ function createBoundedPlacement(
     ),
     angle,
   };
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }

@@ -2,10 +2,7 @@
 
 import { useRef } from "react";
 
-import {
-  themeConfig,
-  type PortfolioTheme,
-} from "@/config/visual";
+import { themeConfig, type PortfolioTheme } from "@/config/visual";
 
 const MIN_THEME_TRANSITION_DURATION = 620;
 const MAX_THEME_TRANSITION_DURATION = 860;
@@ -35,12 +32,8 @@ function getRevealGeometry(button: HTMLButtonElement | null) {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const bounds = button?.getBoundingClientRect();
-  const unclampedX = bounds
-    ? bounds.left + bounds.width / 2
-    : viewportWidth;
-  const unclampedY = bounds
-    ? bounds.top + bounds.height / 2
-    : viewportHeight;
+  const unclampedX = bounds ? bounds.left + bounds.width / 2 : viewportWidth;
+  const unclampedY = bounds ? bounds.top + bounds.height / 2 : viewportHeight;
   const originX = Math.min(viewportWidth, Math.max(0, unclampedX));
   const originY = Math.min(viewportHeight, Math.max(0, unclampedY));
   const originXPercent = (originX / viewportWidth) * 100;

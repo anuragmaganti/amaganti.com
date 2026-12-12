@@ -65,11 +65,7 @@ function SkillHighlightItem({
     center + step * 0.18,
     center + step * 0.52,
   ];
-  const opacity = useTransform(
-    progress,
-    inputRange,
-    [0.3, 1, 1, 0.3],
-  );
+  const opacity = useTransform(progress, inputRange, [0.3, 1, 1, 0.3]);
   const scale = useTransform(progress, inputRange, [1, 1.02, 1.02, 1]);
 
   return (

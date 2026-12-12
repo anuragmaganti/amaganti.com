@@ -214,8 +214,9 @@ export function MediaShelf({
         className="media-shelf__display"
         ref={displayRef}
         onPointerOver={(event) => {
-          if (event.pointerType === "mouse" && !event.buttons && !isDragging)
+          if (event.pointerType === "mouse" && !event.buttons && !isDragging) {
             reveal(event.target, false);
+          }
         }}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse") clearPreview();

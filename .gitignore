@@ -1,34 +1,26 @@
-# dependencies
+# Dependencies and build output
 node_modules/
-
-# next.js
 .next/
+next-env.d.ts
+# Managed by Next.js on dev server startup
+/AGENTS.md
 out/
-
-# production
 build/
 dist/
+*.tsbuildinfo
 
-# local env files
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+# Machine-specific settings and credentials
+.env*
+!.env.example
+.vercel/
+.codex/
+.DS_Store
 
-# logs
+# Tool output
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-
-# browser tests
 playwright-report/
 test-results/
-
-# editor / os
-.DS_Store
-.vercel/
-
-# typescript
-tsconfig.tsbuildinfo
+coverage/

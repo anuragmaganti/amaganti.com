@@ -11,7 +11,7 @@ export function getFloatingProjectCardScale(viewportWidth: number) {
     : 1;
 }
 
-export type FloatingProjectLayoutPreset = {
+type FloatingProjectLayoutPreset = {
   columnGap: number;
   mediaActionGap: number;
   horizontalBalance: number;

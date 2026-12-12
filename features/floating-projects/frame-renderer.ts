@@ -4,6 +4,7 @@ import {
   type FloatingProjectCardRole,
 } from "@/features/floating-projects/config";
 import type { FloatingProjectCardBody } from "@/features/floating-projects/physics-world";
+import { clamp, lerp } from "@/lib/math";
 import { writeParticleObstacleGeometry } from "@/lib/particle-obstacle-geometry";
 import {
   batchParticleObstacleUpdates,
@@ -315,12 +316,4 @@ function readCornerRadius(element: HTMLElement) {
 
 function normalizeAngle(angle: number) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
-}
-
-function lerp(start: number, end: number, progress: number) {
-  return start + (end - start) * progress;
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }

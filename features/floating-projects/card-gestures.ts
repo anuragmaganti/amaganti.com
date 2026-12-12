@@ -45,8 +45,9 @@ export function attachCardGestures(
 
     world.endDrag(drag, cancelled);
     delete element.dataset.dragging;
-    if (element.hasPointerCapture(pointerId))
+    if (element.hasPointerCapture(pointerId)) {
       element.releasePointerCapture(pointerId);
+    }
     requestFrame();
   }
 
@@ -95,8 +96,9 @@ export function attachCardGestures(
         event.clientX <= box.right + VIDEO_EDGE &&
         event.clientY >= box.top - VIDEO_EDGE &&
         event.clientY <= box.bottom + VIDEO_EDGE
-      )
+      ) {
         element = elements.media;
+      }
     }
     const role = element?.dataset.floatingCardRole as FloatingProjectCardRole;
     if (!element || elements[role] !== element) return;
@@ -160,8 +162,9 @@ export function attachCardGestures(
       event.type === "lostpointercapture" &&
       contact.drag &&
       event.target !== contact.element
-    )
+    ) {
       return;
+    }
     finish(event.type !== "pointerup");
   }
 

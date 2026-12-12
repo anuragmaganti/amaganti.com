@@ -221,7 +221,9 @@ export const projects = [
 
 export type ProjectSlug = (typeof projects)[number]["slug"];
 
-export const projectsBySlug = projects.reduce<Record<ProjectSlug, ProjectEntry>>(
+export const projectsBySlug = projects.reduce<
+  Record<ProjectSlug, ProjectEntry>
+>(
   (index, project) => {
     index[project.slug] = project;
     return index;

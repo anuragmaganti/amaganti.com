@@ -1,10 +1,11 @@
+import { contentSectionsById } from "@/config/content-sections";
+import { scenePresets } from "@/config/scene-presets";
 import {
   portfolioSections,
   type SectionDefinition,
   type SectionId,
 } from "@/config/sections";
-import { scenePresets } from "@/config/scene-presets";
-import { contentSectionsById } from "@/config/content-sections";
+import { clamp, lerp } from "@/lib/math";
 import type {
   SampledScene,
   ScenePhase,
@@ -48,7 +49,8 @@ export function createSceneTimelineFromSections(
         );
       }
 
-      const holdEnd = sectionIndex === sections.length - 1 ? 1 : sectionRange[1];
+      const holdEnd =
+        sectionIndex === sections.length - 1 ? 1 : sectionRange[1];
       const holdKey = `section:${section.id}:hold`;
       phases.push(
         {
@@ -304,10 +306,6 @@ function chooseAtMidpoint<Value>(current: Value, next: Value, mix: number) {
   return mix < 0.5 ? current : next;
 }
 
-function lerp(start: number, end: number, progress: number) {
-  return start + (end - start) * progress;
-}
-
 function writeLerpedVector3(
   output: [number, number, number],
   start: [number, number, number],
@@ -321,8 +319,4 @@ function writeLerpedVector3(
 
 function smoothstep(value: number) {
   return value * value * (3 - 2 * value);
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }

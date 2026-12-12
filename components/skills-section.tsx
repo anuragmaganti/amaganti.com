@@ -4,23 +4,16 @@ import { useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useRef, type CSSProperties } from "react";
 
 import {
-  getSectionTimelineAttributes,
+  PortfolioSectionFrame,
+  type SectionProps,
 } from "@/components/portfolio-section-frame";
 import { SkillsPrimaryList } from "@/components/skills-primary-list";
 import { SkillsTechnologyTrack } from "@/components/skills-technology-track";
-import type { SectionDefinition } from "@/config/sections";
 import { skills, technologySkills } from "@/config/skills";
 import { useSectionScrollProgress } from "@/hooks/use-portfolio-timeline";
 import { getSkillsScrollHeightVh } from "@/lib/skills-technology-layout";
-import type { SceneTimeline } from "@/lib/scene-types";
 
-export function SkillsSection({
-  section,
-  timeline,
-}: {
-  section: SectionDefinition;
-  timeline: SceneTimeline;
-}) {
+export function SkillsSection({ section, timeline }: SectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const reducedMotion = useReducedMotion();
   const headingId = `${section.id}-heading`;
@@ -42,15 +35,17 @@ export function SkillsSection({
   } as CSSProperties;
 
   return (
-    <section
+    <PortfolioSectionFrame
+      section={section}
+      timeline={timeline}
+      headingId={headingId}
       ref={sectionRef}
-      id={section.id}
-      className={`scroll-section scroll-section--${section.layout}`}
-      aria-labelledby={headingId}
       style={sectionStyle}
-      {...getSectionTimelineAttributes(section, timeline)}
     >
-      <SkillsTechnologyTrack items={technologySkills} progress={skillsProgress} />
+      <SkillsTechnologyTrack
+        items={technologySkills}
+        progress={skillsProgress}
+      />
       <div className="skills-stage">
         <h2 className="skills-stage__title" id={headingId}>
           Skills
@@ -68,6 +63,6 @@ export function SkillsSection({
           ))}
         </ul>
       </div>
-    </section>
+    </PortfolioSectionFrame>
   );
 }

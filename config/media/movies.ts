@@ -13,7 +13,8 @@ export const movies = defineMovies([
     runtimeMinutes: 125,
     href: "https://www.themoviedb.org/movie/551332-the-two-popes",
     sourceId: "551332",
-    artwork: "https://media.themoviedb.org/t/p/w500/4d4mTSfDIFIbUbMLUfaKodvxYXA.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/4d4mTSfDIFIbUbMLUfaKodvxYXA.jpg",
   },
   {
     id: "the-perks-of-being-a-wallflower",
@@ -27,7 +28,8 @@ export const movies = defineMovies([
     runtimeMinutes: 103,
     href: "https://www.themoviedb.org/movie/84892-the-perks-of-being-a-wallflower",
     sourceId: "84892",
-    artwork: "https://media.themoviedb.org/t/p/w500/aKCvdFFF5n80P2VdS7d8YBwbCjh.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/aKCvdFFF5n80P2VdS7d8YBwbCjh.jpg",
   },
   {
     id: "dune-2021",
@@ -41,7 +43,8 @@ export const movies = defineMovies([
     runtimeMinutes: 155,
     href: "https://www.themoviedb.org/movie/438631-dune",
     sourceId: "438631",
-    artwork: "https://media.themoviedb.org/t/p/w500/gDzOcq0pfeCeqMBwKIJlSmQpjkZ.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/gDzOcq0pfeCeqMBwKIJlSmQpjkZ.jpg",
   },
   {
     id: "your-name",
@@ -55,7 +58,8 @@ export const movies = defineMovies([
     runtimeMinutes: 106,
     href: "https://www.themoviedb.org/movie/372058-your-name",
     sourceId: "372058",
-    artwork: "https://media.themoviedb.org/t/p/w500/q719jXXEzOoYaps6babgKnONONX.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/q719jXXEzOoYaps6babgKnONONX.jpg",
   },
   {
     id: "there-will-be-blood",
@@ -69,7 +73,8 @@ export const movies = defineMovies([
     runtimeMinutes: 158,
     href: "https://www.themoviedb.org/movie/7345-there-will-be-blood",
     sourceId: "7345",
-    artwork: "https://media.themoviedb.org/t/p/w500/fa0RDkAlCec0STeMNAhPaF89q6U.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/fa0RDkAlCec0STeMNAhPaF89q6U.jpg",
   },
   {
     id: "lost-in-translation",
@@ -83,7 +88,8 @@ export const movies = defineMovies([
     runtimeMinutes: 102,
     href: "https://www.themoviedb.org/movie/153-lost-in-translation",
     sourceId: "153",
-    artwork: "https://media.themoviedb.org/t/p/w500/3jCLmYDIIiSMPujbwygNpqdpM8N.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/3jCLmYDIIiSMPujbwygNpqdpM8N.jpg",
   },
   {
     id: "iron-man-2008",
@@ -97,7 +103,8 @@ export const movies = defineMovies([
     runtimeMinutes: 126,
     href: "https://www.themoviedb.org/movie/1726-iron-man",
     sourceId: "1726",
-    artwork: "https://media.themoviedb.org/t/p/w500/78lPtwv72eTNqFW9COBYI0dWDJa.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/78lPtwv72eTNqFW9COBYI0dWDJa.jpg",
   },
   {
     id: "interstellar",
@@ -111,7 +118,8 @@ export const movies = defineMovies([
     runtimeMinutes: 169,
     href: "https://www.themoviedb.org/movie/157336-interstellar",
     sourceId: "157336",
-    artwork: "https://media.themoviedb.org/t/p/w500/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg",
   },
   {
     id: "inglourious-basterds",
@@ -125,7 +133,8 @@ export const movies = defineMovies([
     runtimeMinutes: 153,
     href: "https://www.themoviedb.org/movie/16869-inglourious-basterds",
     sourceId: "16869",
-    artwork: "https://media.themoviedb.org/t/p/w500/aupnPtagH9JVBuMrGEanf4iqXEQ.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/aupnPtagH9JVBuMrGEanf4iqXEQ.jpg",
   },
   {
     id: "prometheus",
@@ -139,7 +148,8 @@ export const movies = defineMovies([
     runtimeMinutes: 124,
     href: "https://www.themoviedb.org/movie/70981-prometheus",
     sourceId: "70981",
-    artwork: "https://media.themoviedb.org/t/p/w500/qsYQflQhOuhDpQ0W2aOcwqgDAeI.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/qsYQflQhOuhDpQ0W2aOcwqgDAeI.jpg",
   },
   {
     id: "free-solo",
@@ -153,7 +163,8 @@ export const movies = defineMovies([
     runtimeMinutes: 100,
     href: "https://www.themoviedb.org/movie/515042-free-solo",
     sourceId: "515042",
-    artwork: "https://media.themoviedb.org/t/p/w500/v4QfYZMACODlWul9doN9RxE99ag.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/v4QfYZMACODlWul9doN9RxE99ag.jpg",
   },
   {
     id: "wall-e",
@@ -167,7 +178,8 @@ export const movies = defineMovies([
     runtimeMinutes: 98,
     href: "https://www.themoviedb.org/movie/10681-wall-e",
     sourceId: "10681",
-    artwork: "https://media.themoviedb.org/t/p/w500/hbhFnRzzg6ZDmm8YAmxBnQpQIPh.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/hbhFnRzzg6ZDmm8YAmxBnQpQIPh.jpg",
   },
   {
     id: "catch-me-if-you-can",
@@ -181,7 +193,8 @@ export const movies = defineMovies([
     runtimeMinutes: 141,
     href: "https://www.themoviedb.org/movie/640-catch-me-if-you-can",
     sourceId: "640",
-    artwork: "https://media.themoviedb.org/t/p/w500/ctjEj2xM32OvBXCq8zAdK3ZrsAj.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/ctjEj2xM32OvBXCq8zAdK3ZrsAj.jpg",
   },
   {
     id: "fargo-1996",
@@ -195,6 +208,7 @@ export const movies = defineMovies([
     runtimeMinutes: 98,
     href: "https://www.themoviedb.org/movie/275-fargo",
     sourceId: "275",
-    artwork: "https://media.themoviedb.org/t/p/w500/rt7cpEr1uP6RTZykBFhBTcRaKvG.jpg",
+    artwork:
+      "https://media.themoviedb.org/t/p/w500/rt7cpEr1uP6RTZykBFhBTcRaKvG.jpg",
   },
 ]);

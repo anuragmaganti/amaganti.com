@@ -1,50 +1,37 @@
 "use client";
 
+import { MotionConfig, motion, useSpring, useTransform } from "motion/react";
 import dynamic from "next/dynamic";
-import type { MotionValue } from "motion";
-import {
-  MotionConfig,
-  motion,
-  useSpring,
-  useTransform,
-} from "motion/react";
-import { type ComponentType, useMemo, useRef } from "react";
+import { useMemo, useRef, type ReactElement } from "react";
 
+import { ParticleContentSection } from "@/components/content-stage-section";
 import {
   INTRO_CHROME_DELAY,
   INTRO_LOAD_EASE,
   INTRO_SCENE_DELAY,
   IntroSection,
 } from "@/components/intro-section";
-import { ParticleContentSection } from "@/components/content-stage-section";
-import {
-  getSectionTimelineAttributes,
-  SectionSnapAnchor,
-} from "@/components/portfolio-section-frame";
 import { OutroSection } from "@/components/outro-section";
+import {
+  PortfolioSectionFrame,
+  type SectionProps,
+} from "@/components/portfolio-section-frame";
 import { ProjectCardSection } from "@/components/project-card-section";
 import { SkillsSection } from "@/components/skills-section";
 import { ThemeToggle } from "@/components/theme-toggle";
-import {
-  customSectionRenderers,
-  type CustomSectionRendererProps,
-} from "@/config/custom-sections";
+import { contentSectionsById } from "@/config/content-sections";
+import { projectsBySlug } from "@/config/projects";
+import { portfolioSections } from "@/config/sections";
+import { MediaShelvesSection } from "@/features/media-shelves/media-shelves-section";
 import {
   useMeasuredSceneTimeline,
   usePortfolioScrollProgress,
 } from "@/hooks/use-portfolio-timeline";
-import { contentSectionsById } from "@/config/content-sections";
-import { projectsBySlug } from "@/config/projects";
-import {
-  portfolioSections,
-  type BuiltInSectionRendererId,
-  type SectionDefinition,
-} from "@/config/sections";
 import { getTimelineProgressPoint } from "@/lib/scene-timeline";
-import type { SceneTimeline } from "@/lib/scene-types";
 
 const SceneCanvas = dynamic(
-  () => import("@/components/scene-canvas").then((module) => module.SceneCanvas),
+  () =>
+    import("@/components/scene-canvas").then((module) => module.SceneCanvas),
   {
     ssr: false,
     loading: () => <div className="scene-placeholder" aria-hidden />,
@@ -71,9 +58,11 @@ export function PortfolioExperience() {
     [timeline],
   );
   const meterScale = useTransform(sceneProgress, [0, 1], [0.08, 1]);
-  const introBackdropOpacity = useTransform(sceneProgress, introBackdropStops, [
-    1, 1, 0.18, 0,
-  ]);
+  const introBackdropOpacity = useTransform(
+    sceneProgress,
+    introBackdropStops,
+    [1, 1, 0.18, 0],
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -109,7 +98,10 @@ export function PortfolioExperience() {
           }}
         >
           <div className="scroll-meter-shell" aria-hidden>
-            <motion.span className="scroll-meter" style={{ scaleX: meterScale }} />
+            <motion.span
+              className="scroll-meter"
+              style={{ scaleX: meterScale }}
+            />
           </div>
         </motion.div>
 
@@ -130,86 +122,42 @@ export function PortfolioExperience() {
   );
 }
 
-type SectionRendererComponent = ComponentType<CustomSectionRendererProps>;
-
-function ContentSectionRenderer({
-  section,
-  progress,
-  timeline,
-}: CustomSectionRendererProps) {
-  if (section.render.type !== "content") {
-    return null;
+function PortfolioSectionRenderer(props: SectionProps): ReactElement {
+  const { render } = props.section;
+  switch (render.type) {
+    case "intro":
+      return <IntroSection {...props} />;
+    case "content":
+      return (
+        <ParticleContentSection
+          {...props}
+          content={contentSectionsById[render.contentId]}
+        />
+      );
+    case "particle-text":
+      return <SceneStageSection {...props} touchHint={render.touchHint} />;
+    case "project-card":
+      return (
+        <ProjectCardSection
+          {...props}
+          project={projectsBySlug[render.projectSlug]}
+        />
+      );
+    case "skills":
+      return <SkillsSection {...props} />;
+    case "media-shelves":
+      return <MediaShelvesSection {...props} />;
+    case "outro":
+      return <OutroSection {...props} />;
   }
-
-  return (
-    <ParticleContentSection
-      section={section}
-      content={contentSectionsById[section.render.contentId]}
-      progress={progress}
-      timeline={timeline}
-    />
-  );
-}
-
-function ProjectSectionRenderer({
-  section,
-  progress,
-  timeline,
-}: CustomSectionRendererProps) {
-  if (section.render.type !== "project-card") {
-    return null;
-  }
-
-  const project = projectsBySlug[section.render.projectSlug];
-
-  return (
-    <ProjectCardSection
-      project={project}
-      section={section}
-      progress={progress}
-      timeline={timeline}
-    />
-  );
-}
-
-const builtInSectionRenderers = {
-  intro: IntroSection,
-  content: ContentSectionRenderer,
-  "particle-text": SceneStageSection,
-  "project-card": ProjectSectionRenderer,
-  skills: SkillsSection,
-  outro: OutroSection,
-} satisfies Record<BuiltInSectionRendererId, SectionRendererComponent>;
-
-function PortfolioSectionRenderer({
-  section,
-  progress,
-  timeline,
-}: {
-  section: SectionDefinition;
-  progress: MotionValue<number>;
-  timeline: SceneTimeline;
-}) {
-  const renderer =
-    section.render.type === "custom"
-      ? (customSectionRenderers as Record<string, SectionRendererComponent>)[
-          section.render.rendererId
-        ]
-      : builtInSectionRenderers[section.render.type];
-
-  if (!renderer) {
-    return null;
-  }
-
-  const Renderer = renderer;
-  return <Renderer section={section} progress={progress} timeline={timeline} />;
 }
 
 function SceneStageSection({
   section,
   progress,
   timeline,
-}: CustomSectionRendererProps) {
+  touchHint,
+}: SectionProps & { touchHint?: string }) {
   const headingId = `${section.id}-heading`;
   const [start, end] = timeline.sectionRanges[section.id];
   const hintOpacity = useTransform(
@@ -219,27 +167,25 @@ function SceneStageSection({
   );
 
   return (
-    <section
-      id={section.id}
-      className={`scroll-section scroll-section--${section.layout}`}
-      aria-labelledby={headingId}
-      {...getSectionTimelineAttributes(section, timeline)}
+    <PortfolioSectionFrame
+      section={section}
+      timeline={timeline}
+      headingId={headingId}
     >
-      <SectionSnapAnchor section={section} />
       <h2 className="sr-only" id={headingId}>
         {section.ariaLabel ?? section.id}
       </h2>
-      {section.render.type === "particle-text" && section.render.touchHint && (
+      {touchHint && (
         <motion.p
           className="transform-touch-hint"
           style={{ opacity: hintOpacity }}
         >
-          {section.render.touchHint}
+          {touchHint}
         </motion.p>
       )}
       <div className="section-sticky section-sticky--center">
         <div className="transform-stage" />
       </div>
-    </section>
+    </PortfolioSectionFrame>
   );
 }

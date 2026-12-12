@@ -1,5 +1,6 @@
+import { cardFlow, pointerFlow, ripple } from "@/lib/particle-parameters";
+
 export const MAX_GPU_PARTICLE_OBSTACLES = 12;
-export const MAX_GPU_PRESSURE_RIPPLES = 2;
 
 export const PARTICLE_OFFSET_SHADER = /* glsl */ `
   uniform sampler2D uParticleSeeds;
@@ -127,7 +128,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       -uObstacleAngularVelocities[index] * planeX
     );
     float flowSpeedSquared = dot(flow, flow);
-    bool hasFlow = flowSpeedSquared > 0.000064;
+    bool hasFlow = flowSpeedSquared > ${cardFlow.minSpeed ** 2};
     float flowSpeed = 0.0;
     vec2 motion = vec2(0.0);
     vec2 side = vec2(0.0);
@@ -155,8 +156,8 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
         cornerRadius;
 
       if (
-        abs(alongCoordinate) > alongExtent * 2.7 ||
-        abs(sideCoordinate) > sideExtent * 2.7
+        abs(alongCoordinate) > alongExtent * ${cardFlow.radius} ||
+        abs(sideCoordinate) > sideExtent * ${cardFlow.radius}
       ) {
         return;
       }
@@ -167,7 +168,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
         normalizedAlong * normalizedAlong +
         normalizedSide * normalizedSide;
 
-      if (normalizedRadiusSquared > 7.29) {
+      if (normalizedRadiusSquared > ${cardFlow.radius ** 2}) {
         return;
       }
     } else if (abs(planeX) > halfSize.x || abs(planeY) > halfSize.y) {
@@ -200,15 +201,15 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
     if (signedDistance < 0.0) {
       influence = 1.0;
       vec2 tangent = vec2(-normal.y, normal.x);
-      float seedVariation = 1.0 + spread.z * 2.0 * 0.22;
+      float seedVariation = 1.0 + spread.z * 2.0 * ${cardFlow.pressureVariance};
       float restingPressure =
-        -signedDistance * 0.38 * seedVariation * strength;
-      float tangentDrift = spread.z * 2.0 * restingPressure * 0.16;
+        -signedDistance * ${cardFlow.pressure} * seedVariation * strength;
+      float tangentDrift = spread.z * 2.0 * restingPressure * ${cardFlow.tangentDrift};
       addPlaneVector(
         index,
         normal.x * restingPressure + tangent.x * tangentDrift,
         normal.y * restingPressure + tangent.y * tangentDrift,
-        spread.z * restingPressure * 0.14,
+        spread.z * restingPressure * ${cardFlow.depthDrift},
         target
       );
     }
@@ -222,11 +223,11 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       0.0,
       1.0
     ));
-    float displacement = minHalfSize * 0.34 * strength * speedWeight;
+    float displacement = minHalfSize * ${cardFlow.displacement} * strength * speedWeight;
     float normalizedRadius = sqrt(normalizedRadiusSquared);
     float sampleRadius = max(normalizedRadius, 1.0);
     float influenceWeight = smoother(
-      1.0 - clamp((sampleRadius - 1.0) / 1.7, 0.0, 1.0)
+      1.0 - clamp((sampleRadius - 1.0) / (${cardFlow.radius} - 1.0), 0.0, 1.0)
     );
 
     if (influenceWeight <= 0.0) {
@@ -247,14 +248,14 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       directionAlong * directionAlong - directionSide * directionSide;
     float doubleAngleSide = 2.0 * directionAlong * directionSide;
     float directionalViscosity = mix(
-      0.62,
+      ${cardFlow.trailingRatio},
       1.0,
       smoother((directionAlong + 1.0) * 0.5)
     );
     float potentialWeight =
       inverseRadiusSquared * influenceWeight * directionalViscosity;
     float viscousSwirl =
-      spread.z * 0.075 * influenceWeight *
+      spread.z * ${cardFlow.swirl} * influenceWeight *
       (1.0 - clamp(abs(directionSide), 0.0, 1.0));
     float flowAlong = doubleAngleAlong * potentialWeight;
     float flowSide = doubleAngleSide * potentialWeight + viscousSwirl;
@@ -281,7 +282,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       index,
       planeTarget.x * displacement,
       planeTarget.y * displacement,
-      spread.z * potentialWeight * 0.12 * displacement,
+      spread.z * potentialWeight * ${cardFlow.depth} * displacement,
       target
     );
   }
@@ -304,7 +305,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
     float normalizedRadiusSquared =
       (planeX * planeX + planeY * planeY) / (radius * radius);
 
-    if (normalizedRadiusSquared >= 5.5225) {
+    if (normalizedRadiusSquared >= ${pointerFlow.radius ** 2}) {
       return vec3(0.0);
     }
 
@@ -314,7 +315,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
     );
     float lensWeight = smoother(1.0 - normalizedRadius / 1.25) * depthWeight;
     float flowInfluence = smoother(
-      1.0 - clamp((normalizedRadius - 1.0) / 1.35, 0.0, 1.0)
+      1.0 - clamp((normalizedRadius - 1.0) / (${pointerFlow.radius} - 1.0), 0.0, 1.0)
     ) * depthWeight;
     float flowSpeed = length(uPointerFlowVelocity);
     float speedWeight = smoother(clamp(
@@ -344,14 +345,14 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
         potentialWeight;
       float flowSide =
         2.0 * directionAlong * directionSide * potentialWeight +
-        spread.z * 0.055 * flowInfluence * (1.0 - abs(directionSide));
+        spread.z * ${pointerFlow.swirl} * flowInfluence * (1.0 - abs(directionSide));
       float displacement =
-        radius * 0.27 * speedWeight * uPointerStrength;
+        radius * ${pointerFlow.displacement} * speedWeight * uPointerStrength;
       planeTarget = (motion * flowAlong + side * flowSide) * displacement;
     }
 
     float depthTarget =
-      -radius * 0.09 * lensWeight * uPointerStrength;
+      -radius * ${pointerFlow.depth} * lensWeight * uPointerStrength;
     vec3 target =
       uPointerRight * planeTarget.x +
       uPointerUp * planeTarget.y +
@@ -407,11 +408,11 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
 
     float activeInfluence = max(obstacleInfluence, pointerInfluence);
     float stiffness = activeInfluence > 0.5
-      ? mix(46.0, 52.0, pointerInfluence)
-      : mix(22.0, 42.0, refillWeight);
+      ? mix(float(${cardFlow.stiffness}), float(${pointerFlow.stiffness}), pointerInfluence)
+      : mix(float(${cardFlow.returnStiffness}), float(${cardFlow.refillStiffness}), refillWeight);
     float damping = activeInfluence > 0.5
-      ? mix(10.5, 12.5, pointerInfluence)
-      : mix(8.5, 10.5, refillWeight);
+      ? mix(${cardFlow.damping}, ${pointerFlow.damping}, pointerInfluence)
+      : mix(${cardFlow.returnDamping}, ${cardFlow.damping}, refillWeight);
     float timestep = min(uDelta, 0.0333333333);
     vec3 force = (target - offset) * stiffness - velocity * damping;
     if (uNeighborStiffness > 0.0) {
@@ -422,7 +423,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
     }
     velocity += force * timestep;
 
-    float maxSpeed = max(1.8, uPointerRadius * 4.2 * pointerInfluence);
+    float maxSpeed = max(${cardFlow.maxSpeed}, uPointerRadius * ${pointerFlow.maxSpeed} * pointerInfluence);
     float velocityLength = length(velocity);
     if (velocityLength > maxSpeed) {
       velocity *= maxSpeed / velocityLength;
@@ -442,7 +443,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
 `;
 
 export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
-  #define MAX_PRESSURE_RIPPLES ${MAX_GPU_PRESSURE_RIPPLES}
+  #define RIPPLE_LIMIT ${ripple.limit}
 
   attribute vec2 particleUv;
   uniform sampler2D uParticleOffset;
@@ -454,8 +455,8 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
   uniform float uIntensity;
   uniform float uPulse;
   uniform int uRippleCount;
-  uniform vec3 uRipplePoints[MAX_PRESSURE_RIPPLES];
-  uniform vec3 uRippleData[MAX_PRESSURE_RIPPLES];
+  uniform vec3 uRipplePoints[RIPPLE_LIMIT];
+  uniform vec3 uRippleData[RIPPLE_LIMIT];
   uniform vec3 uPointerRight;
   uniform vec3 uPointerUp;
   uniform vec3 uPointerNormal;
@@ -466,7 +467,7 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
   }
 
   vec3 applyGpuPressureRipples(vec3 particle, vec3 spread) {
-    for (int index = 0; index < MAX_PRESSURE_RIPPLES; index += 1) {
+    for (int index = 0; index < RIPPLE_LIMIT; index += 1) {
       if (index >= uRippleCount) {
         break;
       }
@@ -478,8 +479,8 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
       float age = uRippleData[index].x;
       float strength = uRippleData[index].y;
       float unitRadius = uRippleData[index].z;
-      float waveRadius = unitRadius * (0.16 + age * 9.4);
-      float bandWidth = unitRadius * 0.3;
+      float waveRadius = unitRadius * (${ripple.startRadius} + age * ${ripple.speed});
+      float bandWidth = unitRadius * ${ripple.bandWidth};
       float outerRadius = waveRadius + bandWidth;
       float innerRadius = max(waveRadius - bandWidth * 1.45, 0.0);
       float planeDistanceSquared = planeX * planeX + planeY * planeY;
@@ -500,7 +501,7 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
         ? 0.34 * exp(-recoveryPosition * recoveryPosition)
         : 0.0;
       float attack = gpuSmoother(age / 0.055);
-      float decay = 1.0 - gpuSmoother((age - 0.5225) / 0.4275);
+      float decay = 1.0 - gpuSmoother((age - ${ripple.duration} * 0.55) / (${ripple.duration} * 0.45));
       float depthWeight = gpuSmoother(
         1.0 - abs(planeDepth) / max(unitRadius * 4.25, 0.001)
       );
@@ -515,8 +516,8 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
       vec2 radial = planeDistance > 0.0001
         ? vec2(planeX, planeY) / planeDistance
         : spread.xy / seedLength;
-      float displacement = unitRadius * 0.2 * wave;
-      float depthDisplacement = unitRadius * 0.052 * wave;
+      float displacement = unitRadius * ${ripple.displacement} * wave;
+      float depthDisplacement = unitRadius * ${ripple.depth} * wave;
       particle +=
         uPointerRight * radial.x * displacement +
         uPointerUp * radial.y * displacement +

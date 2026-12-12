@@ -5,12 +5,12 @@ import {
   floatingProjectLayoutPresets,
   type FloatingProjectCardRole,
   type FloatingProjectLayoutPresetId,
-} from "../features/floating-projects/config";
+} from "@/features/floating-projects/config";
 import {
   createFloatingProjectCardPlacements,
   type FloatingProjectArenaSize,
   type FloatingProjectCardSize,
-} from "../features/floating-projects/layout";
+} from "@/features/floating-projects/layout";
 
 const desktopArena = { width: 1400, height: 840 };
 const desktopCards = {
@@ -137,11 +137,16 @@ test.describe("floating project layout", () => {
       actions: { width: 320, height: 62 },
     };
     const arena = { width: 390, height: 760 };
-    const placements = createFloatingProjectCardPlacements(arena, cards, {
-      media: { x: 0.95, y: 0.05, angle: 0.02 },
-      copy: { x: 0.5, y: 0.5, angle: -0.01 },
-      actions: { x: 0.02, y: 0.98, angle: 0 },
-    }, "left-balanced");
+    const placements = createFloatingProjectCardPlacements(
+      arena,
+      cards,
+      {
+        media: { x: 0.95, y: 0.05, angle: 0.02 },
+        copy: { x: 0.5, y: 0.5, angle: -0.01 },
+        actions: { x: 0.02, y: 0.98, angle: 0 },
+      },
+      "left-balanced",
+    );
 
     expectContained(arena, cards, placements);
     expect(placements.media.x).toBe(arena.width - cards.media.width * 0.5);

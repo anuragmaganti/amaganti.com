@@ -4,21 +4,13 @@ import type { MotionValue } from "motion";
 import { motion, useMotionTemplate, useTransform } from "motion/react";
 
 import {
-  getSectionTimelineAttributes,
+  PortfolioSectionFrame,
+  type SectionProps,
 } from "@/components/portfolio-section-frame";
-import type { SectionDefinition } from "@/config/sections";
 import { outroLinks } from "@/config/site";
 import { getTimelineProgressPoint } from "@/lib/scene-timeline";
-import type { SceneTimeline } from "@/lib/scene-types";
-export function OutroSection({
-  section,
-  progress,
-  timeline,
-}: {
-  section: SectionDefinition;
-  progress: MotionValue<number>;
-  timeline: SceneTimeline;
-}) {
+
+export function OutroSection({ section, progress, timeline }: SectionProps) {
   const headingId = `${section.id}-heading`;
   const revealStops = [
     getTimelineProgressPoint(timeline, section.id, 0.7),
@@ -26,11 +18,10 @@ export function OutroSection({
   ];
 
   return (
-    <section
-      id={section.id}
-      className={`scroll-section scroll-section--${section.layout}`}
-      aria-labelledby={headingId}
-      {...getSectionTimelineAttributes(section, timeline)}
+    <PortfolioSectionFrame
+      section={section}
+      timeline={timeline}
+      headingId={headingId}
     >
       <h2 className="sr-only" id={headingId}>
         Contact
@@ -40,7 +31,7 @@ export function OutroSection({
           <OutroContactOverlay progress={progress} revealStops={revealStops} />
         </div>
       </div>
-    </section>
+    </PortfolioSectionFrame>
   );
 }
 

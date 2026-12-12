@@ -28,7 +28,7 @@ export type ContentSectionEntry = {
   paragraphs: readonly ContentParagraph[];
 };
 
-export const contentSections = [
+const contentSections = [
   {
     id: "about-me",
     title: "About Me",

@@ -5,6 +5,7 @@ import { useEffect, useState, type RefObject } from "react";
 
 import { portfolioSections, type SectionId } from "@/config/sections";
 import { TOUCH_PRIMARY_QUERY } from "@/hooks/use-media-query";
+import { clamp01 } from "@/lib/math";
 import { createSceneTimeline } from "@/lib/scene-timeline";
 import type { SceneTimeline } from "@/lib/scene-types";
 
@@ -246,8 +247,4 @@ function haveSameSectionRanges(current: SceneTimeline, next: SceneTimeline) {
       Math.abs(currentRange[1] - nextRange[1]) < 0.00001
     );
   });
-}
-
-function clamp01(value: number) {
-  return Math.max(0, Math.min(1, value));
 }

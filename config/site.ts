@@ -1,4 +1,4 @@
-export type SiteConfig = {
+type SiteConfig = {
   name: string;
   shortName: string;
   title: string;
@@ -28,7 +28,7 @@ export const siteConfig = {
   },
 } as const satisfies SiteConfig;
 
-export type IntroContent = {
+type IntroContent = {
   greeting: string;
   name: string;
   summary: string;
@@ -43,7 +43,7 @@ export const introContent = {
   note: "(yep, that's a real LIDAR scan of my head)",
 } as const satisfies IntroContent;
 
-export type PortfolioLink = {
+type PortfolioLink = {
   id: string;
   label: string;
   href: string;
