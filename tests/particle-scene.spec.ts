@@ -11,6 +11,9 @@ import {
 } from "./helpers";
 
 test("supports fast reverse traversal after Skills", async ({ page }) => {
+  // The full round trip waits for two scene transitions per project plus Skills.
+  // Allow for software rendering while keeping each obstacle check bounded.
+  test.slow();
   await openPortfolio(page);
 
   for (const project of projects) {
