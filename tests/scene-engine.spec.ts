@@ -8,6 +8,7 @@ import {
   sectionsBeforeProjects,
 } from "../config/sections";
 import { parsePointCloudBuffer } from "../lib/point-cloud-asset";
+import { createResolutionController } from "../lib/scene-resolution";
 import { resolveScenePixelRatio } from "../hooks/use-scene-environment";
 import {
   applyViewportCloudLayout,
@@ -171,12 +172,31 @@ test.describe("scene engine contract", () => {
     ).toThrow("Float32 XYZ triplets");
   });
 
-  test("caps only high-density coarse-pointer scene rendering", () => {
-    expect(resolveScenePixelRatio(3, true)).toBe(2);
-    expect(resolveScenePixelRatio(2, true)).toBe(2);
-    expect(resolveScenePixelRatio(1.5, true)).toBe(1.5);
-    expect(resolveScenePixelRatio(3, false)).toBe(3);
-    expect(resolveScenePixelRatio(Number.NaN, true)).toBe(1);
+  test("uses native phone and tablet resolution within the canvas budget", () => {
+    expect(resolveScenePixelRatio(3, true, 430, 932)).toBe(3);
+    expect(resolveScenePixelRatio(3, true, 951, 620)).toBe(3);
+    expect(resolveScenePixelRatio(2, true, 1366, 1024)).toBe(2);
+    expect(resolveScenePixelRatio(1.5, true, 820, 1180)).toBe(1.5);
+    expect(resolveScenePixelRatio(3, false, 1920, 1080)).toBe(2);
+    expect(resolveScenePixelRatio(Number.NaN, true, 390, 844)).toBe(1);
+  });
+
+  test("backs off after sustained misses and recovers without reacting to idle gaps", () => {
+    for (const rate of [60, 120]) {
+      const controller = createResolutionController(3);
+      const sample = (count: number, seconds: number) => {
+        let value = 0;
+        for (let i = 0; i < count; i++) value = controller.sample(seconds);
+        return value;
+      };
+      expect(sample(120, 1 / rate)).toBe(3);
+      expect(controller.sample(1)).toBe(3);
+      expect(sample(59, 1 / 30)).toBe(3);
+      expect(controller.sample(1 / 30)).toBe(2.5);
+      expect(sample(299, 1 / rate)).toBe(2.5);
+      expect(controller.sample(1 / rate)).toBe(3);
+      expect(sample(600, 1 / 30)).toBe(1.5);
+    }
   });
 
   test("derives a continuous timeline from the section registry", () => {

@@ -1,5 +1,9 @@
 import * as THREE from "three";
 
+import {
+  createProjectNeighbors,
+  NEIGHBOR_STIFFNESS,
+} from "@/lib/particle-neighbors";
 import type { ParticleState } from "@/lib/particle-motion";
 import {
   createParticleObstacleScreenFrame,
@@ -13,14 +17,14 @@ import type {
   ParticleObstacleSnapshot,
 } from "@/lib/particle-obstacle-store";
 const FIELD_STRENGTH_SMOOTHING = 11;
-const FIELD_VELOCITY_SMOOTHING = 12;
+const FIELD_VELOCITY_SMOOTHING = 26;
 const MOTION_DECAY_SECONDS = 0.3;
 const MIN_FIELD_STRENGTH = 0.001;
 const MIN_FLOW_SPEED = 0.008;
 const FLOW_INFLUENCE_RADIUS = 2.7;
 const FLOW_INFLUENCE_RADIUS_SQUARED =
   FLOW_INFLUENCE_RADIUS * FLOW_INFLUENCE_RADIUS;
-const FLOW_DISPLACEMENT_RATIO = 0.28;
+const FLOW_DISPLACEMENT_RATIO = 0.34;
 const FLOW_VISCOSITY_SWIRL = 0.075;
 const TRAILING_FLOW_RATIO = 0.62;
 const RESTING_PRESSURE_RATIO = 0.38;
@@ -60,6 +64,7 @@ export type ParticleObstacleRuntime = {
   targetFlowVelocity: THREE.Vector2;
   angularVelocity: number;
   targetAngularVelocity: number;
+  translation?: ReturnType<typeof createFlowBasis>;
 };
 
 export type ParticleObstacleFrame = {
@@ -68,6 +73,7 @@ export type ParticleObstacleFrame = {
 };
 
 type ParticleFlowAccumulator = {
+  rotation: ReturnType<typeof createFlowBasis>;
   targetX: number;
   targetY: number;
   targetZ: number;
@@ -84,6 +90,9 @@ export type ParticleObstacleResources = {
 };
 
 export type ParticleObstacleFlowState = {
+  neighbors: Float32Array;
+  previous: Float32Array;
+  coupling: number;
   active: Uint8Array;
   offsets: Float32Array;
   velocities: Float32Array;
@@ -97,6 +106,7 @@ export function createParticleObstacleResources(): ParticleObstacleResources {
     worldPoint: new THREE.Vector3(),
     inverseCloudMatrix: new THREE.Matrix4(),
     accumulator: {
+      rotation: createFlowBasis(),
       targetX: 0,
       targetY: 0,
       targetZ: 0,
@@ -107,12 +117,57 @@ export function createParticleObstacleResources(): ParticleObstacleResources {
 
 export function createParticleObstacleFlowState(
   pointCount: number,
+  stride = 1,
 ): ParticleObstacleFlowState {
   return {
+    neighbors: createProjectNeighbors(pointCount * stride, stride),
+    previous: new Float32Array(pointCount * 3),
+    coupling: 0,
     active: new Uint8Array(pointCount),
     offsets: new Float32Array(pointCount * 3),
     velocities: new Float32Array(pointCount * 3),
   };
+}
+
+// Read the previous frame on both backends. An in-place spring would
+// propagate faster in one direction and change with the iteration order.
+export function prepareCpuObstacleFrame(
+  state: ParticleObstacleFlowState,
+  weight: number,
+  fields: ParticleObstacleRuntime[] = [],
+) {
+  // A translating card has the same flow direction and projected extents at
+  // every sample. Only rotation needs the individual particle's coordinates.
+  for (const field of fields) {
+    if (!field.angularVelocity) {
+      field.translation ??= createFlowBasis();
+      writeFlowBasis(
+        field,
+        field.flowVelocity.x,
+        field.flowVelocity.y,
+        field.translation,
+      );
+    }
+  }
+  state.coupling = weight * NEIGHBOR_STIFFNESS;
+  if (state.coupling) state.previous.set(state.offsets);
+}
+
+function neighborForce(
+  state: ParticleObstacleFlowState,
+  index: number,
+  component: number,
+  offset: number,
+) {
+  const { neighbors, previous } = state;
+  const start = index * 4;
+  const average =
+    (previous[neighbors[start] * 3 + component] +
+      previous[neighbors[start + 1] * 3 + component] +
+      previous[neighbors[start + 2] * 3 + component] +
+      previous[neighbors[start + 3] * 3 + component]) *
+    0.25;
+  return (average - offset) * state.coupling;
 }
 
 export function resolveParticleObstacleFrame({
@@ -134,7 +189,8 @@ export function resolveParticleObstacleFrame({
   cloud: THREE.Points;
   resources: ParticleObstacleResources;
 }) {
-  const { frame, ndcPoint, runtimes, worldPoint, inverseCloudMatrix } = resources;
+  const { frame, ndcPoint, runtimes, worldPoint, inverseCloudMatrix } =
+    resources;
   const now = performance.now();
   const strengthLerp = 1 - Math.exp(-delta * FIELD_STRENGTH_SMOOTHING);
   const velocityLerp = 1 - Math.exp(-delta * FIELD_VELOCITY_SMOOTHING);
@@ -212,10 +268,7 @@ export function resolveParticleObstacleFrame({
 
     frame.unsettled ||= strengthUnsettled || velocityUnsettled;
 
-    if (
-      projected &&
-      runtime.strength > MIN_FIELD_STRENGTH
-    ) {
+    if (projected && runtime.strength > MIN_FIELD_STRENGTH) {
       frame.fields.push(runtime);
     }
 
@@ -270,38 +323,33 @@ export function applyParticleObstacleFlow(
   const displacedZ = particle.z + offsetZ;
   let hasFieldInfluence = false;
 
-  for (const field of fields) {
+  for (let i = 0; i < fields.length; i++) {
     hasFieldInfluence =
       accumulateObstacleFlow(
         particle,
         displacedX,
         displacedY,
         displacedZ,
-        field,
+        fields[i],
         accumulator,
       ) || hasFieldInfluence;
   }
 
-  // Untouched particles stop after the conservative broad phase. Tracked
-  // particles continue through the spring until all stored motion is gone.
-  if (!hasFieldInfluence && !wasTracked) {
-    return false;
-  }
+  if (!hasFieldInfluence && !wasTracked && !flowState.coupling) return false;
+  const timestep = Math.min(delta, 1 / 30);
 
-  const targetLength = Math.hypot(
-    accumulator.targetX,
-    accumulator.targetY,
-    accumulator.targetZ,
-  );
-  if (targetLength > MAX_PARTICLE_OFFSET) {
-    const targetScale = MAX_PARTICLE_OFFSET / targetLength;
+  const targetSquared =
+    accumulator.targetX ** 2 +
+    accumulator.targetY ** 2 +
+    accumulator.targetZ ** 2;
+  if (targetSquared > MAX_PARTICLE_OFFSET ** 2) {
+    const targetScale = MAX_PARTICLE_OFFSET / Math.sqrt(targetSquared);
     accumulator.targetX *= targetScale;
     accumulator.targetY *= targetScale;
     accumulator.targetZ *= targetScale;
   }
 
-  const timestep = Math.min(delta, 1 / 30);
-  const targetActive = targetLength > PARTICLE_MOTION_EPSILON;
+  const targetActive = targetSquared > PARTICLE_MOTION_EPSILON ** 2;
   const stiffness = targetActive
     ? FLOW_STIFFNESS
     : lerp(
@@ -313,6 +361,15 @@ export function applyParticleObstacleFlow(
     ? FLOW_DAMPING
     : lerp(RETURN_DAMPING, FLOW_DAMPING, accumulator.refillWeight);
 
+  if (flowState.coupling) {
+    accumulator.targetX +=
+      neighborForce(flowState, particleIndex, 0, offsetX) / stiffness;
+    accumulator.targetY +=
+      neighborForce(flowState, particleIndex, 1, offsetY) / stiffness;
+    accumulator.targetZ +=
+      neighborForce(flowState, particleIndex, 2, offsetZ) / stiffness;
+  }
+
   velocityX +=
     ((accumulator.targetX - offsetX) * stiffness - velocityX * damping) *
     timestep;
@@ -323,9 +380,9 @@ export function applyParticleObstacleFlow(
     ((accumulator.targetZ - offsetZ) * stiffness - velocityZ * damping) *
     timestep;
 
-  const velocityLength = Math.hypot(velocityX, velocityY, velocityZ);
-  if (velocityLength > MAX_PARTICLE_SPEED) {
-    const velocityScale = MAX_PARTICLE_SPEED / velocityLength;
+  const speedSquared = velocityX ** 2 + velocityY ** 2 + velocityZ ** 2;
+  if (speedSquared > MAX_PARTICLE_SPEED ** 2) {
+    const velocityScale = MAX_PARTICLE_SPEED / Math.sqrt(speedSquared);
     velocityX *= velocityScale;
     velocityY *= velocityScale;
     velocityZ *= velocityScale;
@@ -335,28 +392,25 @@ export function applyParticleObstacleFlow(
   offsetY += velocityY * timestep;
   offsetZ += velocityZ * timestep;
 
-  const offsetLength = Math.hypot(offsetX, offsetY, offsetZ);
-  if (offsetLength > MAX_PARTICLE_OFFSET) {
-    const offsetScale = MAX_PARTICLE_OFFSET / offsetLength;
+  const offsetSquared = offsetX ** 2 + offsetY ** 2 + offsetZ ** 2;
+  if (offsetSquared > MAX_PARTICLE_OFFSET ** 2) {
+    const offsetScale = MAX_PARTICLE_OFFSET / Math.sqrt(offsetSquared);
     offsetX *= offsetScale;
     offsetY *= offsetScale;
     offsetZ *= offsetScale;
   }
 
-  const remainingError = Math.hypot(
-    accumulator.targetX - offsetX,
-    accumulator.targetY - offsetY,
-    accumulator.targetZ - offsetZ,
-  );
-  const remainingVelocity = Math.hypot(velocityX, velocityY, velocityZ);
-
+  const errorSquared =
+    (accumulator.targetX - offsetX) ** 2 +
+    (accumulator.targetY - offsetY) ** 2 +
+    (accumulator.targetZ - offsetZ) ** 2;
+  const moving =
+    speedSquared > PARTICLE_MOTION_EPSILON ** 2 ||
+    errorSquared > PARTICLE_MOTION_EPSILON ** 2;
   if (
     !hasFieldInfluence &&
-    Math.abs(offsetX) <= PARTICLE_MOTION_EPSILON &&
-    Math.abs(offsetY) <= PARTICLE_MOTION_EPSILON &&
-    Math.abs(offsetZ) <= PARTICLE_MOTION_EPSILON &&
-    remainingError <= PARTICLE_MOTION_EPSILON &&
-    remainingVelocity <= PARTICLE_MOTION_EPSILON
+    !moving &&
+    offsetSquared <= PARTICLE_MOTION_EPSILON ** 2
   ) {
     offsetX = 0;
     offsetY = 0;
@@ -386,10 +440,7 @@ export function applyParticleObstacleFlow(
   particle.y += offsetY;
   particle.z += offsetZ;
 
-  return (
-    remainingVelocity > PARTICLE_MOTION_EPSILON ||
-    remainingError > PARTICLE_MOTION_EPSILON
-  );
+  return moving;
 }
 
 function getObstacleRuntime(
@@ -460,10 +511,8 @@ function updateRuntimeFlowVelocity(
     (runtime.halfHeight * 2) / Math.max(geometry.height, 1);
   const cosine = Math.cos(geometry.angle);
   const sine = Math.sin(geometry.angle);
-  const localVelocityX =
-    motion.velocityX * cosine + motion.velocityY * sine;
-  const localVelocityY =
-    motion.velocityX * sine - motion.velocityY * cosine;
+  const localVelocityX = motion.velocityX * cosine + motion.velocityY * sine;
+  const localVelocityY = motion.velocityX * sine - motion.velocityY * cosine;
 
   runtime.targetFlowVelocity.set(
     localVelocityX * localUnitsPerPixelX * motionDecay,
@@ -601,6 +650,40 @@ function projectObstacleIntoCloud({
   return true;
 }
 
+function createFlowBasis() {
+  return { x: 0, y: 0, alongExtent: 0, sideExtent: 0, displacement: 0 };
+}
+
+function writeFlowBasis(
+  field: ParticleObstacleRuntime,
+  x: number,
+  y: number,
+  basis: ReturnType<typeof createFlowBasis>,
+) {
+  const speedSquared = x * x + y * y;
+  if (speedSquared <= MIN_FLOW_SPEED * MIN_FLOW_SPEED) {
+    basis.displacement = 0;
+    return basis;
+  }
+  const speed = Math.sqrt(speedSquared);
+  const radius = field.cornerRadius;
+  const width = field.halfWidth - radius;
+  const height = field.halfHeight - radius;
+  const minSize = Math.min(field.halfWidth, field.halfHeight);
+  basis.x = x / speed;
+  basis.y = y / speed;
+  basis.alongExtent =
+    Math.abs(basis.x) * width + Math.abs(basis.y) * height + radius;
+  basis.sideExtent =
+    Math.abs(basis.y) * width + Math.abs(basis.x) * height + radius;
+  basis.displacement =
+    minSize *
+    FLOW_DISPLACEMENT_RATIO *
+    field.strength *
+    Math.sqrt(clamp(speed / Math.max(minSize * 1.2, 0.001), 0, 1));
+  return basis;
+}
+
 function accumulateObstacleFlow(
   particle: ParticleState,
   particleX: number,
@@ -617,59 +700,40 @@ function accumulateObstacleFlow(
     deltaY * field.rightAxis.y +
     deltaZ * field.rightAxis.z;
   const planeY =
-    deltaX * field.upAxis.x +
-    deltaY * field.upAxis.y +
-    deltaZ * field.upAxis.z;
+    deltaX * field.upAxis.x + deltaY * field.upAxis.y + deltaZ * field.upAxis.z;
   // Card translation and rotation both contribute to the local surface flow.
   // CSS angles increase clockwise, so their local Cartesian rotation is
   // (angularVelocity * y, -angularVelocity * x).
-  const flowX = field.flowVelocity.x + field.angularVelocity * planeY;
-  const flowY = field.flowVelocity.y - field.angularVelocity * planeX;
-  const flowSpeedSquared = flowX * flowX + flowY * flowY;
-  const hasFlow = flowSpeedSquared > MIN_FLOW_SPEED * MIN_FLOW_SPEED;
-  const cornerRadius = clamp(
-    field.cornerRadius,
-    0,
-    Math.min(field.halfWidth, field.halfHeight),
-  );
-  const minHalfSize = Math.min(field.halfWidth, field.halfHeight);
-  const innerHalfWidth = Math.max(field.halfWidth - cornerRadius, 0);
-  const innerHalfHeight = Math.max(field.halfHeight - cornerRadius, 0);
-  let flowSpeed = 0;
-  let motionX = 0;
-  let motionY = 0;
-  let sideX = 0;
-  let sideY = 0;
+  const basis =
+    !field.angularVelocity && field.translation
+      ? field.translation
+      : writeFlowBasis(
+          field,
+          field.flowVelocity.x + field.angularVelocity * planeY,
+          field.flowVelocity.y - field.angularVelocity * planeX,
+          accumulator.rotation,
+        );
+  const {
+    x: motionX,
+    y: motionY,
+    alongExtent,
+    sideExtent,
+    displacement,
+  } = basis;
+  const sideX = -motionY;
+  const sideY = motionX;
+  const hasFlow = displacement > 0;
   let alongCoordinate = 0;
   let sideCoordinate = 0;
-  let alongExtent = 0;
-  let sideExtent = 0;
   let normalizedAlong = 0;
   let normalizedSide = 0;
   let normalizedRadiusSquared = 0;
 
   if (hasFlow) {
-    flowSpeed = Math.sqrt(flowSpeedSquared);
-    motionX = flowX / flowSpeed;
-    motionY = flowY / flowSpeed;
-    sideX = -motionY;
-    sideY = motionX;
     alongCoordinate = planeX * motionX + planeY * motionY;
     sideCoordinate = planeX * sideX + planeY * sideY;
-    // The flow basis is normalized, so the rounded-rectangle support needs no
-    // direction-length square root. This rectangle is the cheap first reject.
-    alongExtent =
-      Math.abs(motionX) * innerHalfWidth +
-      Math.abs(motionY) * innerHalfHeight +
-      cornerRadius;
-    sideExtent =
-      Math.abs(sideX) * innerHalfWidth +
-      Math.abs(sideY) * innerHalfHeight +
-      cornerRadius;
-
     if (
-      Math.abs(alongCoordinate) >
-        alongExtent * FLOW_INFLUENCE_RADIUS ||
+      Math.abs(alongCoordinate) > alongExtent * FLOW_INFLUENCE_RADIUS ||
       Math.abs(sideCoordinate) > sideExtent * FLOW_INFLUENCE_RADIUS
     ) {
       return false;
@@ -693,6 +757,10 @@ function accumulateObstacleFlow(
     return false;
   }
 
+  const cornerRadius = field.cornerRadius;
+  const minHalfSize = Math.min(field.halfWidth, field.halfHeight);
+  const innerHalfWidth = field.halfWidth - cornerRadius;
+  const innerHalfHeight = field.halfHeight - cornerRadius;
   const signX =
     Math.abs(planeX) > 0.0001
       ? Math.sign(planeX)
@@ -709,11 +777,9 @@ function accumulateObstacleFlow(
   const distanceY = Math.abs(planeY) - innerHalfHeight;
   const outsideX = Math.max(distanceX, 0);
   const outsideY = Math.max(distanceY, 0);
-  const outsideLength = Math.hypot(outsideX, outsideY);
+  const outsideLength = Math.sqrt(outsideX * outsideX + outsideY * outsideY);
   const signedDistance =
-    outsideLength +
-    Math.min(Math.max(distanceX, distanceY), 0) -
-    cornerRadius;
+    outsideLength + Math.min(Math.max(distanceX, distanceY), 0) - cornerRadius;
   let normalX = 0;
   let normalY = 0;
   let influenced = false;
@@ -731,13 +797,9 @@ function accumulateObstacleFlow(
     influenced = true;
     const surfaceTangentX = -normalY;
     const surfaceTangentY = normalX;
-    const seedVariation =
-      1 + particle.spreadZ * 2 * RESTING_PRESSURE_VARIANCE;
+    const seedVariation = 1 + particle.spreadZ * 2 * RESTING_PRESSURE_VARIANCE;
     const restingPressure =
-      -signedDistance *
-      RESTING_PRESSURE_RATIO *
-      seedVariation *
-      field.strength;
+      -signedDistance * RESTING_PRESSURE_RATIO * seedVariation * field.strength;
     const tangentDrift =
       particle.spreadZ * 2 * restingPressure * RESTING_TANGENTIAL_DRIFT;
 
@@ -757,11 +819,6 @@ function accumulateObstacleFlow(
     return influenced;
   }
 
-  const speedWeight = Math.sqrt(
-    clamp(flowSpeed / Math.max(minHalfSize * 1.2, 0.001), 0, 1),
-  );
-  const displacement =
-    minHalfSize * FLOW_DISPLACEMENT_RATIO * field.strength * speedWeight;
   const normalizedRadius = Math.sqrt(normalizedRadiusSquared);
   const sampleRadius = Math.max(normalizedRadius, 1);
   const influenceWeight = smoothstep01(
@@ -781,7 +838,7 @@ function accumulateObstacleFlow(
 
   const directionLength = Math.max(normalizedRadius, 0.0001);
   const seedDirectionLength = Math.max(
-    Math.hypot(particle.spreadX, particle.spreadY),
+    Math.sqrt(particle.spreadX ** 2 + particle.spreadY ** 2),
     0.0001,
   );
   const directionAlong =
@@ -810,8 +867,15 @@ function accumulateObstacleFlow(
     (1 - clamp(Math.abs(directionSide), 0, 1));
   const flowAlong = doubleAngleAlong * potentialWeight;
   const flowSide = doubleAngleSide * potentialWeight + viscousSwirl;
-  const targetX = motionX * flowAlong + sideX * flowSide;
-  const targetY = motionY * flowAlong + sideY * flowSide;
+  // A moving rounded edge pushes outward even near the corners where the
+  // elliptical flow alone would slide through the surface.
+  const leading = Math.max(0, normalX * motionX + normalY * motionY);
+  const edge =
+    leading * smoothstep01(1 - Math.abs(signedDistance) / (minHalfSize * 0.38));
+  const targetX =
+    motionX * flowAlong + sideX * flowSide + normalX * edge * 0.65;
+  const targetY =
+    motionY * flowAlong + sideY * flowSide + normalY * edge * 0.65;
 
   const behindDistance = -(alongCoordinate + alongExtent);
   const wakeLength = alongExtent * 0.9 + minHalfSize * 0.72;
@@ -836,8 +900,7 @@ function accumulateObstacleFlow(
     );
   }
 
-  const depthFlow =
-    particle.spreadZ * potentialWeight * FLOW_DEPTH;
+  const depthFlow = particle.spreadZ * potentialWeight * FLOW_DEPTH;
 
   addPlaneVector(
     accumulator,

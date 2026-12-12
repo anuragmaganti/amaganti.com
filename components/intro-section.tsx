@@ -19,11 +19,11 @@ import { getTimelineProgressPoint } from "@/lib/scene-timeline";
 import type { SceneTimeline } from "@/lib/scene-types";
 
 export const INTRO_LOAD_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const INTRO_TEXT_REVEAL_DURATION = 1.72;
-const INTRO_TEXT_FADE_DURATION = 0.92;
-const INTRO_TEXT_MOVE_DELAY = 1.28;
-export const INTRO_SCENE_DELAY = 2.08;
-export const INTRO_CHROME_DELAY = 2.22;
+const INTRO_TEXT_REVEAL_DURATION = 1.12;
+const INTRO_TEXT_FADE_DURATION = 0.54;
+const INTRO_TEXT_MOVE_DELAY = 0.62;
+export const INTRO_SCENE_DELAY = 0.98;
+export const INTRO_CHROME_DELAY = 1.1;
 type IntroCopyContentProps = {
   titleClassName: string;
   subtitleClassName: string;

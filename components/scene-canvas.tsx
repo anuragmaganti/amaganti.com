@@ -21,11 +21,14 @@ import {
   type PointCloudQualityProfile,
 } from "@/hooks/use-scene-environment";
 import { useTypographyVersion } from "@/hooks/use-typography-version";
+import { createParticleRenderer } from "@/lib/particle-renderer";
+import { createResolutionController } from "@/lib/scene-resolution";
 import { createGpuParticleRuntime } from "@/lib/gpu-particles/runtime";
 import {
   applyParticleObstacleFlow,
   createParticleObstacleFlowState,
   createParticleObstacleResources,
+  prepareCpuObstacleFrame,
   resolveParticleObstacleFrame,
 } from "@/lib/particle-obstacle-field";
 import {
@@ -64,6 +67,7 @@ import type {
 import {
   applyViewportCloudLayout,
   createCloudLayoutResources,
+  isCompactScene,
   createPositionBounds,
 } from "@/lib/viewport-cloud-layout";
 import {
@@ -89,6 +93,7 @@ type PointCloudSystemProps = {
   isDarkTheme: boolean;
   profile: PointCloudQualityProfile;
   phases: ScenePhase[];
+  maxDpr: number;
 };
 
 type ParticleBackendPreference = "auto" | "cpu" | "gpu";
@@ -115,13 +120,7 @@ export function SceneCanvas({ progress, timeline }: SceneCanvasProps) {
       frameloop="demand"
       // This canvas is fixed; scrolling cannot change its bounds.
       resize={{ scroll: false, debounce: { resize: 0, scroll: 0 } }}
-      gl={{
-        alpha: true,
-        antialias: false,
-        depth: false,
-        powerPreference: "high-performance",
-        stencil: false,
-      }}
+      gl={createParticleRenderer}
       performance={{ min: 0.55 }}
     >
       <PointCloudSystem
@@ -131,6 +130,7 @@ export function SceneCanvas({ progress, timeline }: SceneCanvasProps) {
         isDarkTheme={isDarkTheme}
         profile={profile}
         phases={timeline.phases}
+        maxDpr={scenePixelRatio}
       />
     </Canvas>
   );
@@ -143,9 +143,15 @@ function PointCloudSystem({
   isDarkTheme,
   profile,
   phases,
+  maxDpr,
 }: PointCloudSystemProps) {
+  const resolution = useMemo(
+    () => createResolutionController(maxDpr),
+    [maxDpr],
+  );
   const invalidate = useThree((state) => state.invalidate);
   const renderer = useThree((state) => state.gl);
+  const canvas2d = !(renderer instanceof THREE.WebGLRenderer);
   const backendPreference = useMemo<ParticleBackendPreference>(
     () =>
       typeof window === "undefined"
@@ -187,7 +193,7 @@ function PointCloudSystem({
   );
   const gpuRuntime = useMemo(
     () =>
-      backendPreference === "cpu"
+      canvas2d || backendPreference === "cpu"
         ? null
         : createGpuParticleRuntime({
             renderer,
@@ -196,19 +202,19 @@ function PointCloudSystem({
             seeds,
             allowSoftwareRenderer: backendPreference === "gpu",
           }),
-    [backendPreference, basePositions, morphTargets, renderer, seeds],
+    [backendPreference, basePositions, canvas2d, morphTargets, renderer, seeds],
   );
   const usingGpu = gpuRuntime !== null;
   const touchPrimary = useMediaQuery(TOUCH_PRIMARY_QUERY);
   // Sample the entire shape at a lower density when a touch device must
   // simulate particles on the CPU. Keep glyph edges and the face silhouette.
-  const stride = !usingGpu && touchPrimary
+  const stride = !usingGpu && (touchPrimary || canvas2d)
     ? Math.max(1, Math.ceil(pointCount / particleVisualConfig.density.maxTouchCpuPoints))
     : 1;
   const drawCount = Math.ceil(pointCount / stride);
   const cpuRuntime = useMemo(
-    () => usingGpu ? null : createCpuParticleResources(drawCount),
-    [drawCount, usingGpu],
+    () => usingGpu ? null : createCpuParticleResources(drawCount, stride),
+    [drawCount, stride, usingGpu],
   );
   const { geometry, material: cloudMaterial } = (gpuRuntime ?? cpuRuntime)!;
   const cloud = useMemo(() => {
@@ -292,7 +298,7 @@ function PointCloudSystem({
   }, [cpuRuntime, invalidate, morphTargets]);
 
   useEffect(() => {
-    const backend = gpuRuntime ? "gpu" : "cpu";
+    const backend = gpuRuntime ? "gpu" : canvas2d ? "canvas2d" : "cpu";
     renderer.domElement.dataset.particleBackend = backend;
     renderer.domElement.dataset.particleCount = String(drawCount);
 
@@ -302,7 +308,7 @@ function PointCloudSystem({
         delete renderer.domElement.dataset.particleCount;
       }
     };
-  }, [drawCount, gpuRuntime, renderer]);
+  }, [canvas2d, drawCount, gpuRuntime, renderer]);
 
   useEffect(() => {
     const invalidationTask = registerSceneFrameTask(() => {
@@ -339,10 +345,11 @@ function PointCloudSystem({
     };
   }, [gpuRuntime]);
 
-  useFrame(({ camera, size }, delta) => {
+  useFrame(({ camera, size, setDpr, viewport }, delta) => {
+    const dpr = resolution.sample(delta);
+    if (dpr !== viewport.dpr) setDpr(dpr);
     const progressValue = progress.get();
-    const compactViewport =
-      size.width <= 900 || (size.width <= 1000 && size.height <= 500);
+    const compactViewport = isCompactScene(size.width, size.height);
     const perspectiveCamera = camera as THREE.PerspectiveCamera;
     const phaseState = sampleSceneProgress(
       progressValue,
@@ -527,6 +534,7 @@ function PointCloudSystem({
         pulse,
         delta,
         obstacleFrame,
+        neighborWeight: reducedMotion ? 0 : projectCardPhaseWeight,
         pointerFrame: pointerInteractionFrame,
       });
 
@@ -566,6 +574,13 @@ function PointCloudSystem({
         pointerInteractionFrame.unsettled ||
         pointerParticleMotionActiveRef.current;
 
+      if (updateObstacleParticles) {
+        prepareCpuObstacleFrame(
+          obstacleFlowState,
+          reducedMotion ? 0 : projectCardPhaseWeight,
+          obstacleFrame.fields,
+        );
+      }
       for (let index = 0; index < drawCount; index += 1) {
         const offset = index * 3;
         sampleParticlePosition(
@@ -634,7 +649,7 @@ function PointCloudSystem({
   return <primitive object={cloud} />;
 }
 
-function createCpuParticleResources(pointCount: number) {
+function createCpuParticleResources(pointCount: number, stride: number) {
   const positions = new Float32Array(pointCount * 3);
   const geometry = new THREE.BufferGeometry();
   const attribute = new THREE.BufferAttribute(positions, 3);
@@ -655,7 +670,7 @@ function createCpuParticleResources(pointCount: number) {
       blending: THREE.AdditiveBlending,
     }),
     pointerFlowState: createPointerParticleFlowState(pointCount),
-    obstacleFlowState: createParticleObstacleFlowState(pointCount),
+    obstacleFlowState: createParticleObstacleFlowState(pointCount, stride),
   };
 }
 

@@ -207,12 +207,16 @@ function PortfolioSectionRenderer({
 
 function SceneStageSection({
   section,
+  progress,
   timeline,
-}: {
-  section: SectionDefinition;
-  timeline: SceneTimeline;
-}) {
+}: CustomSectionRendererProps) {
   const headingId = `${section.id}-heading`;
+  const [start, end] = timeline.sectionRanges[section.id];
+  const hintOpacity = useTransform(
+    progress,
+    [0.22, 0.3, 0.48, 0.55].map((p) => start + p * (end - start)),
+    [0, 1, 1, 0],
+  );
 
   return (
     <section
@@ -225,6 +229,14 @@ function SceneStageSection({
       <h2 className="sr-only" id={headingId}>
         {section.ariaLabel ?? section.id}
       </h2>
+      {section.render.type === "particle-text" && section.render.touchHint && (
+        <motion.p
+          className="transform-touch-hint"
+          style={{ opacity: hintOpacity }}
+        >
+          {section.render.touchHint}
+        </motion.p>
+      )}
       <div className="section-sticky section-sticky--center">
         <div className="transform-stage" />
       </div>

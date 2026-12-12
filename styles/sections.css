@@ -60,7 +60,8 @@
 .site-chrome {
   position: fixed;
   inset: var(--frame-padding) var(--frame-padding) auto;
-  z-index: 5;
+  /* Let content pass over the meter on screens shorter than a card. */
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -70,9 +71,9 @@
 
 .scroll-meter-shell {
   position: fixed;
-  left: var(--frame-padding);
-  right: var(--frame-padding);
-  bottom: var(--frame-padding);
+  left: max(var(--frame-padding), env(safe-area-inset-left));
+  right: calc(var(--theme-right) + var(--theme-size) + 0.5rem);
+  bottom: calc(var(--meter-center) - 0.1rem);
   height: 0.2rem;
   border-radius: 999px;
   background: var(--meter-track);
@@ -103,6 +104,24 @@
 
 .scroll-section--transform {
   min-height: 200svh;
+}
+
+.transform-touch-hint {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .transform-touch-hint {
+    display: block;
+    position: sticky;
+    top: calc(50dvh + min(7.5vw, 12dvh) + 1.25rem);
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: clamp(0.875rem, 2vmin, 1rem);
+    text-align: center;
+    pointer-events: none;
+    user-select: none;
+  }
 }
 
 .scroll-section--content {
@@ -317,5 +336,11 @@
 
   .skills-stage__item {
     font-size: clamp(1.22rem, 6.1vw, 1.55rem);
+  }
+}
+
+@media (max-height: 550px) {
+  .skills-technology-track__label {
+    font-size: clamp(0.69rem, 1.95vw, 0.85rem);
   }
 }

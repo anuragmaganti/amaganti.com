@@ -40,7 +40,6 @@ const SCROLL_VELOCITY_SMOOTHING = 12;
 export const SCENE_FRAME_PRIORITY = {
   projectPhysics: 10,
   particleInvalidation: 20,
-  actionOrb: 30,
 } as const;
 
 const tasks = new Set<SceneFrameTaskRecord>();

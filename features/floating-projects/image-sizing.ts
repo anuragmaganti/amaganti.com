@@ -17,9 +17,9 @@ type ImageSizeTarget = {
 const IMAGE_SIZE_TARGETS = {
   wide: { area: 760, maxWidth: 36, maxHeight: 62, clearance: 4 },
   desktop: { area: 600, maxWidth: 31, maxHeight: 58, clearance: 3 },
-  tablet: { area: 430, maxWidth: 29, maxHeight: 44, clearance: 2.25 },
-  mobile: { area: 260, maxWidth: 24, maxHeight: 38, clearance: 1.5 },
-  compact: { area: 220, maxWidth: 22, maxHeight: 36, clearance: 1.25 },
+  tablet: { area: 430, maxWidth: 29, maxHeight: 26, clearance: 2.25 },
+  mobile: { area: 260, maxWidth: 24, maxHeight: 28, clearance: 1.5 },
+  compact: { area: 220, maxWidth: 22, maxHeight: 29, clearance: 1.25 },
 } as const satisfies Record<string, ImageSizeTarget>;
 
 /** Keeps portrait, square, and landscape screenshots optically comparable. */

@@ -1,7 +1,6 @@
 export const floatingProjectCardRoles = ["media", "copy", "actions"] as const;
 
-export type FloatingProjectCardRole =
-  (typeof floatingProjectCardRoles)[number];
+export type FloatingProjectCardRole = (typeof floatingProjectCardRoles)[number];
 
 const MOBILE_CARD_MAX_VIEWPORT_WIDTH = 700;
 const MOBILE_CARD_SCALE = 0.9;
@@ -22,7 +21,7 @@ export type FloatingProjectLayoutPreset = {
   stackGap: number;
   stackVerticalBias: number;
   stackXOffsets: Record<FloatingProjectCardRole, number>;
-  angles: Record<FloatingProjectCardRole, number>;
+  mediaAngle: number;
 };
 
 export const floatingProjectLayoutPresets = {
@@ -36,7 +35,7 @@ export const floatingProjectLayoutPresets = {
     stackGap: 14,
     stackVerticalBias: -0.045,
     stackXOffsets: { media: -0.04, copy: 0.03, actions: -0.01 },
-    angles: { media: -0.038, copy: 0.026, actions: -0.018 },
+    mediaAngle: -0.038,
   },
   "right-balanced": {
     columnGap: 74,
@@ -48,7 +47,7 @@ export const floatingProjectLayoutPresets = {
     stackGap: 20,
     stackVerticalBias: 0.035,
     stackXOffsets: { media: 0.03, copy: -0.04, actions: 0.05 },
-    angles: { media: 0.018, copy: -0.028, actions: 0.024 },
+    mediaAngle: 0.018,
   },
   "center-stagger": {
     columnGap: 66,
@@ -60,7 +59,7 @@ export const floatingProjectLayoutPresets = {
     stackGap: 11,
     stackVerticalBias: -0.015,
     stackXOffsets: { media: -0.01, copy: 0.05, actions: -0.04 },
-    angles: { media: -0.012, copy: 0.036, actions: 0.008 },
+    mediaAngle: -0.012,
   },
   "low-stagger": {
     columnGap: 82,
@@ -72,7 +71,7 @@ export const floatingProjectLayoutPresets = {
     stackGap: 22,
     stackVerticalBias: 0.05,
     stackXOffsets: { media: 0.05, copy: -0.02, actions: 0.01 },
-    angles: { media: 0.032, copy: -0.014, actions: -0.026 },
+    mediaAngle: 0.032,
   },
   "high-stagger": {
     columnGap: 70,
@@ -84,7 +83,7 @@ export const floatingProjectLayoutPresets = {
     stackGap: 16,
     stackVerticalBias: -0.055,
     stackXOffsets: { media: -0.05, copy: -0.01, actions: 0.04 },
-    angles: { media: -0.044, copy: -0.03, actions: 0.03 },
+    mediaAngle: -0.044,
   },
 } as const satisfies Record<string, FloatingProjectLayoutPreset>;
 

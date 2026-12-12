@@ -1,15 +1,22 @@
 import { expect, type Page } from "@playwright/test";
 
-import { projects } from "../config/projects";
+import { projects, type ProjectEntry } from "../config/projects";
 import { themeConfig, type PortfolioTheme } from "../config/visual";
 
 export type { PortfolioTheme } from "../config/visual";
+
+// Keep a sample of each action layout even if the projects are reordered.
+export const projectSamples: readonly ProjectEntry[] = projects.filter(
+  (project, index) =>
+    projects.findIndex((other) => "href" in other === "href" in project) ===
+    index,
+);
 
 export const stableCheckpoints = [
   { id: "intro", progress: 0 },
   { id: "about-stage", progress: 0.3 },
   { id: "projects-stage", progress: 0.45 },
-  { id: projects[0].slug, progress: 0 },
+  ...projectSamples.map(({ slug }) => ({ id: slug, progress: 0 })),
   { id: "skills-stage", progress: 0.42 },
   { id: "media-shelves-stage", progress: 0 },
   { id: "outro", progress: 0.78 },
@@ -92,6 +99,16 @@ export async function scrollToSection(
           images
             .filter((image) => {
               const rect = image.getBoundingClientRect();
+              // A lazy cover outside its rail can still fall inside the page margins.
+              const rail = image
+                .closest(".media-shelf__viewport")
+                ?.getBoundingClientRect();
+              if (
+                rail &&
+                (rect.right <= rail.left || rect.left >= rail.right)
+              ) {
+                return false;
+              }
 
               return (
                 rect.right > 0 &&

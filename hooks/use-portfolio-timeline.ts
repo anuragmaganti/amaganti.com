@@ -3,10 +3,8 @@
 import { useMotionValue } from "motion/react";
 import { useEffect, useState, type RefObject } from "react";
 
-import {
-  portfolioSections,
-  type SectionId,
-} from "@/config/sections";
+import { portfolioSections, type SectionId } from "@/config/sections";
+import { TOUCH_PRIMARY_QUERY } from "@/hooks/use-media-query";
 import { createSceneTimeline } from "@/lib/scene-timeline";
 import type { SceneTimeline } from "@/lib/scene-types";
 
@@ -48,16 +46,11 @@ function useMeasuredScrollProgress(
         const rect = shell.getBoundingClientRect();
 
         shellTop = rect.top + window.scrollY;
-        scrollableHeight = Math.max(
-          shell.scrollHeight - window.innerHeight,
-          1,
-        );
+        scrollableHeight = Math.max(shell.scrollHeight - window.innerHeight, 1);
         needsMeasurement = false;
       }
 
-      progress.set(
-        clamp01((window.scrollY - shellTop) / scrollableHeight),
-      );
+      progress.set(clamp01((window.scrollY - shellTop) / scrollableHeight));
     };
     const scheduleUpdate = () => {
       if (frameId) {
@@ -109,6 +102,24 @@ export function useMeasuredSceneTimeline(
 
     let frameId = 0;
     const observer = new ResizeObserver(() => scheduleMeasure());
+    const touch = window.matchMedia(TOUCH_PRIMARY_QUERY);
+    let width = window.innerWidth;
+    let lastY = window.scrollY;
+    let previous: {
+      timeline: SceneTimeline;
+      height: number;
+      top: number;
+    } | null = null;
+    let anchor: { id: SectionId; fraction: number } | null = null;
+    let releaseFrame = 0;
+
+    const rememberScroll = () => {
+      if (!anchor && width === window.innerWidth) lastY = window.scrollY;
+    };
+    const release = () => {
+      anchor = null;
+      lastY = window.scrollY;
+    };
 
     const measure = () => {
       frameId = 0;
@@ -141,11 +152,54 @@ export function useMeasuredSceneTimeline(
         }
 
         const nextStart = starts[index + 1];
-        const end = nextStart === null || nextStart === undefined ? 1 : nextStart;
+        const end =
+          nextStart === null || nextStart === undefined ? 1 : nextStart;
         measuredRanges[section.id] = [start, Math.max(start + 0.0001, end)];
       });
 
       const nextTimeline = createSceneTimeline(measuredRanges);
+      // Safari can preserve an absolute scroll offset across a fold or
+      // rotation, landing on an unrelated project. Remap the old section's
+      // progress through the resize, including follow-up card/typography
+      // measurements. Ignore height-only toolbar changes and new gestures.
+      if (
+        touch.matches &&
+        previous &&
+        width !== window.innerWidth &&
+        !anchor &&
+        lastY > 0
+      ) {
+        const progress = clamp01((lastY - previous.top) / previous.height);
+        const { height, timeline: prior } = previous;
+        const ranges = prior.sectionRanges;
+        const section =
+          portfolioSections.find(
+            ({ id }) => progress + 1 / height < ranges[id][1],
+          ) ?? portfolioSections.at(-1)!;
+        const [start, end] = ranges[section.id];
+        anchor = {
+          id: section.id,
+          fraction: clamp01((progress - start) / (end - start)),
+        };
+      }
+      width = window.innerWidth;
+      const top = shellRect.top + window.scrollY;
+      if (anchor) {
+        const [start, end] = nextTimeline.sectionRanges[anchor.id];
+        const target =
+          top + (start + (end - start) * anchor.fraction) * scrollableHeight;
+        window.scrollTo({ top: target, behavior: "instant" });
+        cancelAnimationFrame(releaseFrame);
+        releaseFrame = requestAnimationFrame(() => {
+          releaseFrame = requestAnimationFrame(() => {
+            // Another resize can already have changed the browser's native
+            // scroll offset before its measurement runs. Keep the old anchor.
+            if (width === window.innerWidth) release();
+          });
+        });
+      }
+      previous = { timeline: nextTimeline, height: scrollableHeight, top };
+      lastY = window.scrollY;
       setTimeline((current) =>
         haveSameSectionRanges(current, nextTimeline) ? current : nextTimeline,
       );
@@ -162,12 +216,17 @@ export function useMeasuredSceneTimeline(
     shell
       .querySelectorAll<HTMLElement>("[data-portfolio-section-id]")
       .forEach((element) => observer.observe(element));
+    window.addEventListener("scroll", rememberScroll, { passive: true });
+    window.addEventListener("pointerdown", release, { passive: true });
     window.addEventListener("resize", scheduleMeasure, { passive: true });
     window.addEventListener("load", scheduleMeasure);
     scheduleMeasure();
 
     return () => {
       window.cancelAnimationFrame(frameId);
+      cancelAnimationFrame(releaseFrame);
+      window.removeEventListener("scroll", rememberScroll);
+      window.removeEventListener("pointerdown", release);
       window.removeEventListener("resize", scheduleMeasure);
       window.removeEventListener("load", scheduleMeasure);
       observer.disconnect();

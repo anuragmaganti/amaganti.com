@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GPUComputationRenderer } from "three/addons/misc/GPUComputationRenderer.js";
 
+import { NEIGHBOR_STIFFNESS } from "@/lib/particle-neighbors";
 import type {
   ParticleObstacleFrame,
   ParticleObstacleRuntime,
@@ -29,6 +30,7 @@ export type GpuParticleFrame = {
   intensity: number;
   pulse: number;
   delta: number;
+  neighborWeight: number;
   obstacleFrame: ParticleObstacleFrame;
   pointerFrame: PointerParticleInteractionFrame;
 };
@@ -105,7 +107,10 @@ export function createGpuParticleRuntime({
     uDelta: uniforms.uDelta,
     uMaxOffset: uniforms.uMaxOffset,
   });
-  Object.assign(velocityVariable.material.uniforms, simulationUniforms(uniforms));
+  Object.assign(
+    velocityVariable.material.uniforms,
+    simulationUniforms(uniforms),
+  );
 
   const initError = gpuCompute.init();
   if (initError) {
@@ -116,35 +121,47 @@ export function createGpuParticleRuntime({
     return null;
   }
 
-  uniforms.uParticleOffset.value = gpuCompute.getCurrentRenderTarget(
-    offsetVariable,
-  ).texture;
+  uniforms.uParticleOffset.value =
+    gpuCompute.getCurrentRenderTarget(offsetVariable).texture;
   const geometry = createGpuParticleGeometry(basePositions, textureSet.size);
   const material = createGpuParticleMaterial(uniforms);
   const selectedObstacles: ParticleObstacleRuntime[] = [];
-  let simulationStarted = false;
+  // Submit the two compute programs before the first pointer/scroll forces.
+  // Match the floating-point target so Three reuses the same program keys.
+  const previousTarget = renderer.getRenderTarget();
+  renderer.setRenderTarget(gpuCompute.getCurrentRenderTarget(offsetVariable));
+  try {
+    renderer.compile(
+      new THREE.Mesh(geometry, [
+        offsetVariable.material,
+        velocityVariable.material,
+      ]),
+      new THREE.OrthographicCamera(),
+    );
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+  }
+  let settling = 0;
 
   return {
     geometry,
     material,
     update(frame) {
-      updateFrameUniforms(
-        uniforms,
-        textureSet,
-        frame,
-        selectedObstacles,
-      );
-      // Both physics textures start at zero and remain exactly zero until
-      // a force is applied. Morphs, noise, and ripples run in the draw shader.
-      // Once forces begin, keep every step, including the full settling tail.
-      simulationStarted ||=
-        frame.obstacleFrame.fields.length > 0 ||
-        (frame.pointerFrame.hoverActive && frame.pointerFrame.hoverStrength > 0.001);
-      if (simulationStarted) {
+      updateFrameUniforms(uniforms, textureSet, frame, selectedObstacles);
+      // Morphing and ripples use only the draw shader. Stop the two extra
+      // render passes once all previous impulses have had time to decay.
+      if (
+        frame.obstacleFrame.fields.length ||
+        (frame.pointerFrame.hoverActive &&
+          frame.pointerFrame.hoverStrength > 0.001)
+      ) {
+        settling = 2.5;
+      }
+      if (settling > 0) {
+        settling -= uniforms.uDelta.value;
         gpuCompute.compute();
-        uniforms.uParticleOffset.value = gpuCompute.getCurrentRenderTarget(
-          offsetVariable,
-        ).texture;
+        uniforms.uParticleOffset.value =
+          gpuCompute.getCurrentRenderTarget(offsetVariable).texture;
       }
     },
     dispose() {
@@ -162,6 +179,8 @@ function createParticleUniforms(textureSet: ParticleTextureSet) {
   const fallbackTarget = textureSet.targets.face;
 
   return {
+    uNeighbors: new THREE.Uniform(textureSet.neighbors),
+    uNeighborStiffness: new THREE.Uniform(0),
     uParticleOffset: new THREE.Uniform<THREE.Texture>(textureSet.seeds),
     uParticleSeeds: new THREE.Uniform<THREE.Texture>(textureSet.seeds),
     uShapeFrom: new THREE.Uniform<THREE.Texture>(fallbackTarget),
@@ -220,6 +239,8 @@ function createParticleUniforms(textureSet: ParticleTextureSet) {
 
 function simulationUniforms(uniforms: ParticleUniforms) {
   return {
+    uNeighbors: uniforms.uNeighbors,
+    uNeighborStiffness: uniforms.uNeighborStiffness,
     uParticleSeeds: uniforms.uParticleSeeds,
     uShapeFrom: uniforms.uShapeFrom,
     uShapeTo: uniforms.uShapeTo,
@@ -302,17 +323,14 @@ function updateFrameUniforms(
   uniforms.uNoiseAmount.value = frame.noise;
   uniforms.uIntensity.value = frame.intensity;
   uniforms.uPulse.value = frame.pulse;
-  uniforms.uDelta.value = frame.delta;
+  uniforms.uDelta.value = Math.min(frame.delta, 1 / 30);
+  uniforms.uNeighborStiffness.value = frame.neighborWeight * NEIGHBOR_STIFFNESS;
   uniforms.uMaxOffset.value = Math.max(
     0.38,
     frame.pointerFrame.hoverRadius * 0.36,
   );
 
-  updateObstacleUniforms(
-    uniforms,
-    frame.obstacleFrame,
-    selectedObstacles,
-  );
+  updateObstacleUniforms(uniforms, frame.obstacleFrame, selectedObstacles);
   updatePointerUniforms(uniforms, frame.pointerFrame);
 }
 
@@ -367,10 +385,7 @@ function updatePointerUniforms(
   uniforms.uPointerNormal.value.copy(frame.localNormal);
   uniforms.uPointerFlowVelocity.value.copy(frame.flowVelocity);
 
-  const rippleCount = Math.min(
-    frame.ripples.length,
-    MAX_GPU_PRESSURE_RIPPLES,
-  );
+  const rippleCount = Math.min(frame.ripples.length, MAX_GPU_PRESSURE_RIPPLES);
   uniforms.uRippleCount.value = rippleCount;
 
   for (let index = 0; index < rippleCount; index += 1) {
@@ -392,7 +407,9 @@ function createVector3Array(length: number) {
   return Array.from({ length }, () => new THREE.Vector3());
 }
 
-function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+function isSoftwareRenderer(
+  gl: WebGLRenderingContext | WebGL2RenderingContext,
+) {
   const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
   if (!debugInfo) {
     return false;

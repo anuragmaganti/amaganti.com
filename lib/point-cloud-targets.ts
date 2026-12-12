@@ -1,3 +1,4 @@
+import { projectFieldColumns, PROJECT_DEPTH_BANDS } from "@/lib/particle-neighbors";
 import {
   type PointCloudTextTarget,
   type PointCloudTextTargetId,
@@ -37,9 +38,9 @@ export function createMorphTargets(
   ) as Record<ProjectFieldPresetId, Float32Array>;
   const settle = new Float32Array(basePositions.length);
   const haloDensityMultiplier = options.haloDensityMultiplier ?? 1;
-  const columns = Math.max(18, Math.round(Math.sqrt(pointCount * 1.45)));
+  const columns = projectFieldColumns(pointCount);
   const rows = Math.ceil(pointCount / columns);
-  const depthBands: number = 7;
+  const depthBands: number = PROJECT_DEPTH_BANDS;
 
   for (let index = 0; index < pointCount; index += 1) {
     const offset = index * 3;

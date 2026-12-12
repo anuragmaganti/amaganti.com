@@ -88,8 +88,12 @@ export default function RootLayout({
       </head>
       <body>
         {children}
-        <Analytics />
-        <SpeedInsights />
+        {process.env.VERCEL === "1" && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
       </body>
     </html>
   );

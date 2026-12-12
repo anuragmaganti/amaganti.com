@@ -71,9 +71,9 @@ export const particleVisualConfig = {
     maxTouchCpuPoints: 4000,
   },
   rendering: {
-    // Full-screen DPR 3 canvases more than double the fill cost of DPR 2.
-    // Retina-density touch displays remain sharp at DPR 2 without dropping points.
-    maxCoarsePointerDpr: 2,
+    maxCoarsePointerDpr: 3,
+    maxTouchPixels: 6_000_000,
+    maxDesktopPixels: 8_294_400,
   },
   appearance: {
     pointSizeScale: 1,

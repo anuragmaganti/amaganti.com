@@ -37,6 +37,8 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
   #define MAX_OBSTACLES ${MAX_GPU_PARTICLE_OBSTACLES}
 
   uniform sampler2D uParticleSeeds;
+  uniform sampler2D uNeighbors;
+  uniform float uNeighborStiffness;
   uniform sampler2D uShapeFrom;
   uniform sampler2D uShapeTo;
   uniform float uBlend;
@@ -220,7 +222,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       0.0,
       1.0
     ));
-    float displacement = minHalfSize * 0.28 * strength * speedWeight;
+    float displacement = minHalfSize * 0.34 * strength * speedWeight;
     float normalizedRadius = sqrt(normalizedRadiusSquared);
     float sampleRadius = max(normalizedRadius, 1.0);
     float influenceWeight = smoother(
@@ -256,7 +258,9 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       (1.0 - clamp(abs(directionSide), 0.0, 1.0));
     float flowAlong = doubleAngleAlong * potentialWeight;
     float flowSide = doubleAngleSide * potentialWeight + viscousSwirl;
-    vec2 planeTarget = motion * flowAlong + side * flowSide;
+    float leading = max(0.0, dot(normal, motion));
+    float edge = leading * smoother(1.0 - abs(signedDistance) / (minHalfSize * 0.38));
+    vec2 planeTarget = motion * flowAlong + side * flowSide + normal * edge * 0.65;
 
     float behindDistance = -(alongCoordinate + alongExtent);
     float wakeLength = alongExtent * 0.9 + minHalfSize * 0.72;
@@ -280,6 +284,11 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       spread.z * potentialWeight * 0.12 * displacement,
       target
     );
+  }
+
+  vec3 neighborOffset(float index) {
+    vec2 cell = vec2(mod(index, resolution.x), floor(index / resolution.x));
+    return texture2D(textureParticleOffset, (cell + 0.5) / resolution.xy).xyz;
   }
 
   vec3 pointerTarget(vec3 particle, vec3 spread, inout float influence) {
@@ -404,7 +413,14 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
       ? mix(10.5, 12.5, pointerInfluence)
       : mix(8.5, 10.5, refillWeight);
     float timestep = min(uDelta, 0.0333333333);
-    velocity += ((target - offset) * stiffness - velocity * damping) * timestep;
+    vec3 force = (target - offset) * stiffness - velocity * damping;
+    if (uNeighborStiffness > 0.0) {
+      vec4 links = texture2D(uNeighbors, uv);
+      vec3 average = (neighborOffset(links.x) + neighborOffset(links.y) +
+                      neighborOffset(links.z) + neighborOffset(links.w)) * 0.25;
+      force += (average - offset) * uNeighborStiffness;
+    }
+    velocity += force * timestep;
 
     float maxSpeed = max(1.8, uPointerRadius * 4.2 * pointerInfluence);
     float velocityLength = length(velocity);
@@ -479,8 +495,9 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
       float bandPosition =
         (planeDistance - waveRadius) / max(bandWidth, 0.001);
       float compression = exp(-bandPosition * bandPosition * 4.2);
+      float recoveryPosition = (bandPosition + 0.76) * 2.4;
       float recovery = bandPosition < 0.0
-        ? 0.34 * exp(-pow((bandPosition + 0.76) * 2.4, 2.0))
+        ? 0.34 * exp(-recoveryPosition * recoveryPosition)
         : 0.0;
       float attack = gpuSmoother(age / 0.055);
       float decay = 1.0 - gpuSmoother((age - 0.5225) / 0.4275);

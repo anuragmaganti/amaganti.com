@@ -1,12 +1,7 @@
 "use client";
 
 import type { MotionValue } from "motion";
-import {
-  motion,
-  useMotionTemplate,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import { motion, useTransform } from "motion/react";
 import { type CSSProperties, useRef } from "react";
 
 import {
@@ -22,7 +17,6 @@ import {
   ProjectActionLink,
   useFloatingProjectStage,
 } from "@/features/floating-projects";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import type { SceneTimeline } from "@/lib/scene-types";
 
 export function ProjectCardSection({
@@ -36,31 +30,17 @@ export function ProjectCardSection({
   progress: MotionValue<number>;
   timeline: SceneTimeline;
 }) {
-  const stacked = useMediaQuery(
-    "(max-width: 640px) and (max-height: 740px), (max-width: 1000px) and (max-height: 500px)",
-  );
   const arenaRef = useRef<HTMLDivElement>(null);
   const [sectionStart, sectionEnd] = timeline.sectionRanges[section.id];
-  const sectionProgress = useTransform(
+  // The shared scene progress is already spring-smoothed. Only the media
+  // transform needs to animate, so text and panel shadows stay rasterized.
+  const mediaScale = useTransform(
     progress,
-    [sectionStart, sectionEnd],
-    [0, 1],
-    { clamp: true },
+    [0.04, 0.24, 0.78, 0.98].map(
+      (p) => sectionStart + p * (sectionEnd - sectionStart),
+    ),
+    [1.01, 1.05, 1.05, 1.01],
   );
-  const focus = useSpring(
-    useTransform(sectionProgress, [0.04, 0.24, 0.78, 0.98], [0, 1, 1, 0]),
-    {
-      stiffness: 180,
-      damping: 26,
-      mass: 0.2,
-    },
-  );
-  const copyOpacity = useTransform(focus, [0, 1], [0.84, 1]);
-  const mediaScale = useTransform(focus, [0, 1], [1.01, 1.05]);
-  const borderAlpha = useTransform(focus, [0, 1], [0.06, 0.15]);
-  const glowAlpha = useTransform(focus, [0, 1], [0.012, 0.04]);
-  const borderColor = useMotionTemplate`rgba(var(--project-card-border-rgb), ${borderAlpha})`;
-  const cardShadow = useMotionTemplate`0 30px 90px rgba(var(--project-card-shadow-rgb), 0.52), 0 0 48px rgba(var(--project-card-glow-rgb), ${glowAlpha})`;
   const titleId = `${project.slug}-title`;
   const imageSizingStyle = createProjectImageSizingVariables(
     project.video?.posterSrc.width ?? project.imageSrc.width,
@@ -70,7 +50,6 @@ export function ProjectCardSection({
     stageId: project.slug,
     layoutPreset: project.floatingLayout,
     arenaRef,
-    stacked,
   });
 
   return (
@@ -88,12 +67,11 @@ export function ProjectCardSection({
               role="media"
               projectTitle={project.title}
               className="project-float-card--media"
-              style={stacked ? undefined : { borderColor, boxShadow: cardShadow }}
             >
               <div className="project-card__media" style={imageSizingStyle}>
                 <motion.div
                   className="project-card__media-inner"
-                  style={stacked ? undefined : { scale: mediaScale }}
+                  style={{ scale: mediaScale }}
                 >
                   <ProjectMedia project={project} />
                 </motion.div>
@@ -104,7 +82,6 @@ export function ProjectCardSection({
               role="copy"
               projectTitle={project.title}
               className="project-float-card--copy"
-              style={stacked ? undefined : { opacity: copyOpacity, borderColor, boxShadow: cardShadow }}
             >
               <div className="project-card__scroll">
                 <div className="project-headline">
@@ -136,25 +113,20 @@ export function ProjectCardSection({
               role="actions"
               projectTitle={project.title}
               className="project-float-card--actions"
-              style={stacked ? undefined : { opacity: copyOpacity, borderColor, boxShadow: cardShadow }}
             >
               <div className="project-card__actions">
                 {project.href && project.linkLabel ? (
                   <ProjectActionLink
                     href={project.href}
                     label={project.linkLabel}
-                    variant="primary"
-                    state="composing"
-                    theme="light"
+                    icon="website"
                   />
                 ) : null}
                 {project.githubHref ? (
                   <ProjectActionLink
                     href={project.githubHref}
                     label="View Source"
-                    variant="secondary"
-                    state="working"
-                    theme="dark"
+                    icon="source"
                   />
                 ) : null}
               </div>

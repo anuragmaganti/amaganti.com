@@ -1,7 +1,7 @@
 "use client";
 
 import type { EmblaCarouselType, EngineType } from "embla-carousel";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 const KINETICS = {
   dampingPerMillisecond: 0.0046,
@@ -102,6 +102,14 @@ export function useNaturalEmblaMotion(
   emblaApi: EmblaCarouselType | undefined,
   reducedMotion: boolean,
 ) {
+  const inertiaFrame = useRef<number | null>(null);
+  const stopInertia = useCallback(() => {
+    if (inertiaFrame.current !== null) {
+      window.cancelAnimationFrame(inertiaFrame.current);
+      inertiaFrame.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!emblaApi) {
       return;
@@ -116,18 +124,10 @@ export function useNaturalEmblaMotion(
     }
 
     let engine = emblaApi.internalEngine();
-    let inertiaFrame: number | null = null;
     let pointerMotion: PointerMotion | null = null;
     let wheelIdleTimer: number | null = null;
     const eventController = new AbortController();
     const { signal } = eventController;
-
-    const stopInertia = () => {
-      if (inertiaFrame !== null) {
-        ownerWindow.cancelAnimationFrame(inertiaFrame);
-        inertiaFrame = null;
-      }
-    };
 
     const finishWheelGesture = () => {
       wheelIdleTimer = null;
@@ -173,14 +173,14 @@ export function useNaturalEmblaMotion(
         previousTime = time;
 
         if (Math.abs(velocity) >= KINETICS.stopVelocity) {
-          inertiaFrame = ownerWindow.requestAnimationFrame(tick);
+          inertiaFrame.current = ownerWindow.requestAnimationFrame(tick);
         } else {
-          inertiaFrame = null;
+          inertiaFrame.current = null;
           engine.eventHandler.emit("settle");
         }
       };
 
-      inertiaFrame = ownerWindow.requestAnimationFrame(tick);
+      inertiaFrame.current = ownerWindow.requestAnimationFrame(tick);
     };
 
     const handlePointerDown = (event: PointerEvent) => {
@@ -367,5 +367,7 @@ export function useNaturalEmblaMotion(
       eventController.abort();
       emblaApi.off("reInit", handleReInit);
     };
-  }, [emblaApi, reducedMotion]);
+  }, [emblaApi, reducedMotion, stopInertia]);
+
+  return stopInertia;
 }

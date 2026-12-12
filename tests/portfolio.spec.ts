@@ -9,6 +9,7 @@ import {
   expectActiveParticleObstacle,
   expectNoHorizontalOverflow,
   openPortfolio,
+  projectSamples,
   scrollToSection,
 } from "./helpers";
 
@@ -47,15 +48,22 @@ test.describe("portfolio behavior contract", () => {
     await expect(page.getByRole("link", { name: "Skip to content" })).toHaveCount(0);
   });
 
-  test("renders three complete, responsive media shelves", async ({
-    page,
-  }) => {
+  test("renders three complete, responsive media shelves", async ({ page }) => {
     await openPortfolio(page);
+    const nativeTrackWidths = () =>
+      page
+        .locator(".media-shelf__cycles .media-shelf__track")
+        .evaluateAll((tracks) =>
+          tracks.map((track) => track.getBoundingClientRect().width),
+        );
+    const reservedWidths = await nativeTrackWidths();
     await scrollToSection(page, "media-shelves-stage");
 
     const section = page.locator("#media-shelves-stage");
     const shelves = section.locator("[data-media-shelf]");
-    const native = await section.locator(".media-shelf__viewport--native").count() > 0;
+    const native =
+      (await section.locator(".media-shelf__viewport--native").count()) > 0;
+    if (native) expect(await nativeTrackWidths()).toEqual(reservedWidths);
 
     await expect(shelves).toHaveCount(mediaShelves.length);
     await expectNoHorizontalOverflow(page);
@@ -88,34 +96,33 @@ test.describe("portfolio behavior contract", () => {
       const items = catalog.locator(".media-shelf__item");
       const covers = items.locator(".media-shelf__cover");
 
-      await expect(shelfElement.getByRole("heading", { name: shelf.label })).toBeVisible();
-      await expect(items).toHaveCount(shelf.items.length);
       await expect(
-        (native ? catalog : shelfElement).locator(".media-shelf__reflection-item"),
-      ).toHaveCount(shelf.items.length);
+        shelfElement.getByRole("heading", { name: shelf.label }),
+      ).toBeVisible();
+      await expect(items).toHaveCount(shelf.items.length);
+      await expect(catalog.locator("img")).toHaveCount(shelf.items.length);
       await expect(covers).toHaveCount(shelf.items.length);
-      await expect(covers.first()).toHaveAttribute(
-        "src",
-        /^\/media-shelves\//,
-      );
+      await expect(covers.first()).toHaveAttribute("src", /^\/media-shelves\//);
       await expect(viewport).toHaveAttribute("tabindex", "0");
-      await expect(shelfElement.locator(".media-shelf__hover-title")).toHaveCount(native ? 0 : 1);
+      await expect(shelfElement.locator(".media-shelf__caption")).toHaveCount(
+        0,
+      );
+      await expect(shelfElement.getByRole("button")).toHaveCount(
+        native ? 0 : 2,
+      );
 
       const geometry = await shelfElement.evaluate((element) => {
         const shelfViewport = element.querySelector<HTMLElement>(
           ".media-shelf__viewport",
         )!;
-        const catalog = shelfViewport.querySelector<HTMLElement>('.media-shelf__track:not([aria-hidden="true"])')!;
+        const catalog = shelfViewport.querySelector<HTMLElement>(
+          '.media-shelf__track:not([aria-hidden="true"])',
+        )!;
         const coverElements = Array.from(
           catalog.querySelectorAll<HTMLElement>(".media-shelf__cover"),
         );
         const trackItems = Array.from(
           catalog.querySelectorAll<HTMLElement>(".media-shelf__item"),
-        );
-        const reflectionItems = Array.from(
-          (catalog.querySelector(".media-shelf__reflection-item") ? catalog : element).querySelectorAll<HTMLElement>(
-            ".media-shelf__reflection-item",
-          ),
         );
         const measureGapSpread = (items: HTMLElement[]) => {
           const orderedItems = [...items].sort(
@@ -136,9 +143,8 @@ test.describe("portfolio behavior contract", () => {
         };
         const shelfRect = element.getBoundingClientRect();
         const viewportRect = shelfViewport.getBoundingClientRect();
-        const reflectionPlaneRect = element
-          .querySelector<HTMLElement>(".media-shelf__reflection-plane")
-          ?.getBoundingClientRect();
+        const heading = element.querySelector("h3")!.getBoundingClientRect();
+        const artwork = catalog.querySelector(".media-shelf__artwork")!;
         const surfaceRect = element
           .querySelector<HTMLElement>(".media-shelf__surface")!
           .getBoundingClientRect();
@@ -148,7 +154,9 @@ test.describe("portfolio behavior contract", () => {
         const bottoms = coverElements.map(
           (cover) => cover.getBoundingClientRect().bottom,
         );
-        const visibleCovers = Array.from(shelfViewport.querySelectorAll(".media-shelf__cover")).filter((cover) => {
+        const visibleCovers = Array.from(
+          shelfViewport.querySelectorAll(".media-shelf__cover"),
+        ).filter((cover) => {
           const coverRect = cover.getBoundingClientRect();
           const viewportRect = shelfViewport.getBoundingClientRect();
 
@@ -166,19 +174,17 @@ test.describe("portfolio behavior contract", () => {
           frontHeightRatio: frontRect.height / shelfRect.width,
           shelfWidthRatio: shelfRect.width / window.innerWidth,
           surfaceToFrontRatio: surfaceRect.height / frontRect.height,
-          viewportBleedsLeft: viewportRect.left < shelfRect.left,
-          viewportBleedsRight: viewportRect.right > shelfRect.right,
-          reflectionInsideShelf: reflectionPlaneRect ?
-            reflectionPlaneRect.left >= shelfRect.left - 1 &&
-            reflectionPlaneRect.right <= shelfRect.right + 1 &&
-            reflectionPlaneRect.top >= Math.min(...bottoms) - 1 &&
-            reflectionPlaneRect.bottom <= surfaceRect.bottom + 1 : reflectionItems.every((item, index) => {
-              const reflection = item.getBoundingClientRect();
-              const cover = coverElements[index].getBoundingClientRect();
-              return Math.abs(reflection.left - cover.left) < 1 &&
-                Math.abs(reflection.top - cover.bottom) < 1 && reflection.bottom <= surfaceRect.bottom + 1;
-            }),
-          reflectionTrackGapSpread: measureGapSpread(reflectionItems),
+          edgeDelta: Math.max(
+            Math.abs(viewportRect.left - shelfRect.left),
+            Math.abs(viewportRect.right - shelfRect.right),
+          ),
+          headingDelta: Math.abs(
+            coverElements[0].getBoundingClientRect().left - heading.left,
+          ),
+          castsShadow: getComputedStyle(
+            artwork,
+            "::before",
+          ).backgroundImage.includes("radial-gradient"),
           hasSoftEdgeMask:
             getComputedStyle(shelfViewport).maskImage !== "none" ||
             getComputedStyle(shelfViewport).webkitMaskImage !== "none",
@@ -194,10 +200,9 @@ test.describe("portfolio behavior contract", () => {
       expect(geometry.frontHeightRatio).toBeLessThan(0.035);
       expect(geometry.shelfWidthRatio).toBeGreaterThan(0.82);
       expect(geometry.surfaceToFrontRatio).toBeGreaterThan(0.75);
-      expect(geometry.viewportBleedsLeft).toBe(true);
-      expect(geometry.viewportBleedsRight).toBe(true);
-      expect(geometry.reflectionInsideShelf).toBe(true);
-      expect(geometry.reflectionTrackGapSpread).toBeLessThanOrEqual(1);
+      expect(geometry.edgeDelta).toBeLessThan(1);
+      expect(geometry.headingDelta).toBeLessThan(1);
+      expect(geometry.castsShadow).toBe(true);
       expect(geometry.hasSoftEdgeMask).toBe(true);
       expect(geometry.trackGapSpread).toBeLessThanOrEqual(1);
       expect(geometry.visibleCovers).toBeGreaterThanOrEqual(2);
@@ -212,13 +217,14 @@ test.describe("portfolio behavior contract", () => {
 
     await expect
       .poll(() =>
-        page.evaluate(() =>
-          new Set(
-            performance
-              .getEntriesByType("resource")
-              .map((entry) => new URL(entry.name).pathname)
-              .filter((pathname) => pathname.startsWith("/media-shelves/")),
-          ).size,
+        page.evaluate(
+          () =>
+            new Set(
+              performance
+                .getEntriesByType("resource")
+                .map((entry) => new URL(entry.name).pathname)
+                .filter((pathname) => pathname.startsWith("/media-shelves/")),
+            ).size,
         ),
       )
       .toBeGreaterThanOrEqual(catalogItemCount);
@@ -236,62 +242,49 @@ test.describe("portfolio behavior contract", () => {
         box.y + box.height * 0.45,
       );
       await page.mouse.down();
-      await page.mouse.move(
-        box.x + box.width * to,
-        box.y + box.height * 0.45,
-        { steps: 5 },
-      );
+      await page.mouse.move(box.x + box.width * to, box.y + box.height * 0.45, {
+        steps: 5,
+      });
       await page.mouse.up();
       await page.waitForTimeout(60);
     };
-    const readLoopState = () => viewport.evaluate((element) => {
-      const shelf = element.closest<HTMLElement>("[data-media-shelf]")!;
-      const viewportRect = element.getBoundingClientRect();
-      const items = Array.from(
-        element.querySelectorAll<HTMLElement>(".media-shelf__item"),
-      );
-      const reflections = Array.from(
-        shelf.querySelectorAll<HTMLElement>(
-        ".media-shelf__reflection-item",
-        ),
-      );
-      const visibleItems = items
-        .map((item, domIndex) => ({
-          domIndex,
-          catalogIndex: Number(item.dataset.mediaItemIndex),
-          rect: item.getBoundingClientRect(),
-        }))
-        .filter(
-          ({ rect }) =>
-            rect.right > viewportRect.left && rect.left < viewportRect.right,
-        )
-        .sort((first, second) => first.rect.left - second.rect.left);
-      const consecutive = visibleItems.slice(1).every((item, index) => {
-        const previous = visibleItems[index];
-
-        return (
-          item.catalogIndex === (previous.catalogIndex + 1) % items.length
+    const readLoopState = () =>
+      viewport.evaluate((element) => {
+        const viewportRect = element.getBoundingClientRect();
+        const items = Array.from(
+          element.querySelectorAll<HTMLElement>(".media-shelf__item"),
         );
-      });
-      const reflectionDelta = Math.max(
-        ...visibleItems.map(({ domIndex, rect }) =>
-          Math.abs(
-            rect.left - reflections[domIndex].getBoundingClientRect().left,
-          ),
-        ),
-      );
+        const visibleItems = items
+          .map((item) => ({
+            catalogIndex: Number(item.dataset.mediaItemIndex),
+            rect: item.getBoundingClientRect(),
+          }))
+          .filter(
+            ({ rect }) =>
+              rect.right > viewportRect.left && rect.left < viewportRect.right,
+          )
+          .sort((first, second) => first.rect.left - second.rect.left);
+        const consecutive = visibleItems.slice(1).every((item, index) => {
+          const previous = visibleItems[index];
 
-      return {
-        consecutive,
-        loopedSlides: items.filter(
-          (item) =>
-            item.style.transform &&
-            !item.style.transform.includes("translate3d(0px"),
-        ).length,
-        reflectionDelta,
-        visibleCount: visibleItems.length,
-      };
-    });
+          return (
+            item.catalogIndex === (previous.catalogIndex + 1) % items.length
+          );
+        });
+        return {
+          consecutive,
+          loopedSlides: items.filter(
+            (item) =>
+              item.style.transform &&
+              !item.style.transform.includes("translate3d(0px"),
+          ).length,
+          uncoveredEdge: Math.max(
+            visibleItems[0].rect.left - viewportRect.left,
+            viewportRect.right - visibleItems.at(-1)!.rect.right,
+          ),
+          visibleCount: visibleItems.length,
+        };
+      });
 
     let forwardLoopedSlides = 0;
     for (let index = 0; index < 6; index += 1) {
@@ -317,7 +310,7 @@ test.describe("portfolio behavior contract", () => {
 
     for (const state of [forwardState, reverseState]) {
       expect(state.consecutive).toBe(true);
-      expect(state.reflectionDelta).toBeLessThan(1);
+      expect(state.uncoveredEdge).toBeLessThan(1);
       expect(state.visibleCount).toBeGreaterThanOrEqual(2);
     }
     expect(forwardLoopedSlides).toBeGreaterThan(0);
@@ -446,14 +439,43 @@ test.describe("portfolio behavior contract", () => {
     expect(afterWheel).toBeLessThan(beforeWheel - 1);
   });
 
+  test("lifts a cover on hover and steps through the shelf in either direction", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop");
+    const { shelf, track } = await openBookShelf(page, "no-preference");
+    const cover = track.locator(".media-shelf__cover").nth(1);
+    const caption = shelf.locator(".media-shelf__caption");
+    const before = (await cover.boundingBox())!;
+    await cover.hover();
+    await expect(caption).toHaveText(mediaShelves[0].items[1].title);
+    await expect
+      .poll(async () => (await cover.boundingBox())!.y)
+      .toBeLessThan(before.y - 4);
+    await page.keyboard.press("Escape");
+    await expect(caption).toHaveCount(0);
+
+    const first = track.locator(".media-shelf__artwork").first();
+    const start = (await first.boundingBox())!.x;
+    await shelf.getByRole("button", { name: "Next books" }).click();
+    await expect
+      .poll(async () => Math.abs((await cover.boundingBox())!.x - start))
+      .toBeLessThan(1);
+    await shelf.getByRole("button", { name: "Previous books" }).click();
+    await expect
+      .poll(async () => Math.abs((await first.boundingBox())!.x - start))
+      .toBeLessThan(1);
+  });
+
   test("supports shelf keyboard navigation without persistent controls", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop");
     const { shelf, track, viewport } = await openBookShelf(page);
-    await expect(shelf.locator("button")).toHaveCount(0);
-
+    const controls = shelf.locator(".media-shelf__controls");
+    await expect(controls).toHaveCSS("opacity", "0");
     await viewport.focus();
+    await expect(controls).toHaveCSS("opacity", "1");
     await page.keyboard.press("Home");
     await expect
       .poll(() =>
@@ -464,8 +486,10 @@ test.describe("portfolio behavior contract", () => {
           )!;
           const firstRect = firstItem.getBoundingClientRect();
 
-          return firstRect.right > viewportRect.left &&
-            firstRect.left < viewportRect.right;
+          return (
+            firstRect.right > viewportRect.left &&
+            firstRect.left < viewportRect.right
+          );
         }),
       )
       .toBe(true);
@@ -476,9 +500,9 @@ test.describe("portfolio behavior contract", () => {
       .poll(async () => Math.abs((await track.boundingBox())!.x - beforeArrow))
       .toBeGreaterThan(100);
 
-    const finalCatalogIndex = mediaShelves.find(
-      (candidate) => candidate.id === "books",
-    )!.items.length - 1;
+    const finalCatalogIndex =
+      mediaShelves.find((candidate) => candidate.id === "books")!.items.length -
+      1;
     await page.keyboard.press("End");
     await expect
       .poll(() =>
@@ -489,8 +513,10 @@ test.describe("portfolio behavior contract", () => {
           )!;
           const finalRect = finalItem.getBoundingClientRect();
 
-          return finalRect.right > viewportRect.left &&
-            finalRect.left < viewportRect.right;
+          return (
+            finalRect.right > viewportRect.left &&
+            finalRect.left < viewportRect.right
+          );
         }, finalCatalogIndex),
       )
       .toBe(true);
@@ -517,12 +543,79 @@ test.describe("portfolio behavior contract", () => {
     expect(stablePosition).toBeCloseTo(settledPosition, 0);
   });
 
+  test("taps show a title without moving the shelf or covering the next heading", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile");
+    const { shelf, track, viewport } = await openBookShelf(page);
+    const cover = track.locator(".media-shelf__cover").nth(1);
+    const caption = shelf.locator(".media-shelf__caption");
+    const start = await viewport.evaluate((el) => el.scrollLeft);
+    await cover.tap();
+    await expect(caption).toHaveText(mediaShelves[0].items[1].title);
+    const box = (await caption.boundingBox())!;
+    const movies = page.getByRole("heading", { name: "Movies", exact: true });
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(box.y + box.height).toBeLessThan((await movies.boundingBox())!.y);
+    await expect(cover).toHaveCSS("transform", "none");
+    await cover.tap();
+    await expect(caption).toHaveCount(0);
+    await cover.tap();
+    await expect(caption).toBeVisible();
+    await movies.tap();
+    await expect(caption).toHaveCount(0);
+    expect(await viewport.evaluate((el) => el.scrollLeft)).toBe(start);
+  });
+
+  test("keeps short landscape shelves clear of the progress meter", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile");
+    await page.setViewportSize({ width: 594, height: 368 });
+    await openBookShelf(page);
+    const meterY = (await page.locator(".scroll-meter-shell").boundingBox())!.y;
+    const movies = page.locator('[data-media-shelf="movies"]');
+    const shows = page.locator('[data-media-shelf="tv-shows"]');
+    await movies.getByRole("list").locator(".media-shelf__cover").nth(1).tap();
+    const caption = (await movies
+      .locator(".media-shelf__caption")
+      .boundingBox())!;
+    expect(caption.y + caption.height).toBeLessThan(meterY);
+    expect((await shows.boundingBox())!.y).toBeGreaterThan(meterY);
+    await scrollToSection(page, "media-shelves-stage", 0.5);
+    await expect(movies.locator(".media-shelf__caption")).toHaveCount(0);
+    // Tap the visible part directly so Playwright doesn't auto-scroll the title into view.
+    const cover = (await shows
+      .getByRole("list")
+      .locator(".media-shelf__cover")
+      .first()
+      .boundingBox())!;
+    expect(cover.y + cover.height).toBeGreaterThan(page.viewportSize()!.height);
+    const scroll = await page.evaluate(() => window.scrollY);
+    await page.touchscreen.tap(cover.x + cover.width / 2, cover.y + 15);
+    const title = (await shows.locator(".media-shelf__caption").boundingBox())!;
+    expect(title.y + title.height).toBeLessThan(meterY);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+    await scrollToSection(page, "media-shelves-stage", 1);
+    await expect(shows.locator(".media-shelf__caption")).toHaveCount(0);
+    const last = (await shows.boundingBox())!;
+    expect(last.y).toBeGreaterThan(0);
+    expect(last.y + last.height).toBeLessThan(meterY);
+    await expectNoHorizontalOverflow(page);
+  });
+
   test("scrolls the native shelf with touch and leaves vertical gestures to the page", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile");
-    const { box, track, viewport } = await openBookShelf(page, "no-preference");
+    const { box, shelf, track, viewport } = await openBookShelf(
+      page,
+      "no-preference",
+    );
     await expect(viewport).toHaveCSS("overflow-x", "auto");
+    await track.locator(".media-shelf__cover").first().tap();
+    await expect(shelf.locator(".media-shelf__caption")).toBeVisible();
     const startScroll = await viewport.evaluate((el) => el.scrollLeft);
 
     const session = await page.context().newCDPSession(page);
@@ -552,6 +645,7 @@ test.describe("portfolio behavior contract", () => {
     }
 
     await expect.poll(() => viewport.evaluate((el) => el.scrollLeft)).toBeGreaterThan(startScroll + 20);
+    await expect(shelf.locator(".media-shelf__caption")).toHaveCount(0);
     expect((await track.boundingBox())!.x).toBeLessThan(beforeTouch - 20);
     await expect(track).toHaveCSS("transform", "none");
 
@@ -569,41 +663,58 @@ test.describe("portfolio behavior contract", () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(yBefore + 20);
   });
 
-  for (const workerSupported of [true, false]) {
-    test(`paints project icons with the ${workerSupported ? "canvas worker" : "local fallback"}`, async ({ page }, testInfo) => {
-      test.skip(testInfo.project.name !== "mobile");
-      if (!workerSupported) {
-        await page.addInitScript(() => {
-          Object.defineProperty(HTMLCanvasElement.prototype, "transferControlToOffscreen", { value: undefined });
-        });
-      }
-      await openPortfolio(page, { reducedMotion: "no-preference" });
-      await scrollToSection(page, projects[0].slug);
-      const canvas = page.locator(`#${projects[0].slug} .project-action__orb canvas`).first();
-      await expect(canvas).toBeVisible();
-      // A transferred placeholder disallows getting a context but can be sampled as an image.
-      const transferred = await canvas.evaluate((el: HTMLCanvasElement) => {
-        try { el.getContext("2d"); return false; }
-        catch (error) { return error instanceof DOMException && error.name === "InvalidStateError"; }
-      });
-      expect(transferred).toBe(workerSupported);
-      const readFrame = () => canvas.evaluate((el: HTMLCanvasElement) => {
-        const sample = document.createElement("canvas");
-        sample.width = sample.height = 32;
-        const context = sample.getContext("2d")!;
-        context.drawImage(el, 0, 0, 32, 32);
-        return context.getImageData(0, 0, 32, 32).data.reduce(
-          (sum, value, index) => sum + value * index, 0,
+  for (const theme of ["dark", "light"] as const) {
+    test(`keeps project cards borderless with distinct actions in ${theme} mode`, async ({
+      page,
+    }) => {
+      await openPortfolio(page, { theme });
+      for (const project of projectSamples) {
+        await scrollToSection(page, project.slug);
+        const arena = page.locator(`#${project.slug} .project-float-arena`);
+        const links = arena.getByRole("link");
+        await expect(links).toHaveCount(project.href ? 2 : 1);
+        await expect(arena.locator(".project-action svg")).toHaveCount(
+          project.href ? 2 : 1,
         );
-      });
-      await expect.poll(readFrame).toBeGreaterThan(0);
-      const first = await readFrame();
-      await expect.poll(readFrame).not.toBe(first);
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.waitForTimeout(150);
-      const still = await readFrame();
-      await page.waitForTimeout(150);
-      expect(await readFrame()).toBe(still);
+        await expect(arena.locator("canvas")).toHaveCount(0);
+        const panels = await arena
+          .locator(".project-float-card")
+          .evaluateAll((cards) =>
+            cards.map((card) => getComputedStyle(card).backgroundColor),
+          );
+        expect(new Set(panels).size).toBe(1);
+        expect(panels[0]).not.toBe("rgba(0, 0, 0, 0)");
+        const outlined = await arena
+          .locator(
+            ".project-float-card, .project-card__media, .project-proof, .project-proofs, .project-action",
+          )
+          .evaluateAll((els) =>
+            els
+              .filter((el) => getComputedStyle(el).borderWidth !== "0px")
+              .map((el) => el.className),
+          );
+        expect(outlined).toEqual([]);
+        if (project.href) {
+          const website = arena.getByRole("link", { name: project.linkLabel });
+          const source = arena.getByRole("link", { name: "View Source" });
+          await expect(website).not.toHaveCSS("background-color", panels[0]);
+          await expect(website).not.toHaveCSS(
+            "background-color",
+            "rgba(0, 0, 0, 0)",
+          );
+          await expect(source).toHaveCSS(
+            "background-color",
+            "rgba(0, 0, 0, 0)",
+          );
+          if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+            await source.hover();
+            await expect(source).not.toHaveCSS(
+              "background-color",
+              "rgba(0, 0, 0, 0)",
+            );
+          }
+        }
+      }
     });
   }
 
@@ -629,26 +740,74 @@ test.describe("portfolio behavior contract", () => {
     await expect.poll(() => atItem(last)).toBe(true);
   });
 
-  test("keeps short-screen project copy and actions in the page flow", async ({ page }, testInfo) => {
+  test("keeps short-screen projects draggable in the page flow after resizing", async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile");
     await openPortfolio(page);
-    for (const viewport of [{ width: 320, height: 568 }, { width: 667, height: 375 }]) {
+    for (const [width, height] of [
+      [320, 568],
+      [667, 375],
+      [382, 580],
+      [594, 368],
+      [669, 867],
+      [880, 440],
+      [951, 585],
+      [385, 571],
+      [768, 1024],
+      [1024, 768],
+    ]) {
+      const viewport = { width, height };
       await page.setViewportSize(viewport);
       await expectNoHorizontalOverflow(page);
       for (const project of projects) {
         const arena = page.locator(`#${project.slug} .project-float-arena`);
-        await expect(arena.getByRole("button", { name: /^Move / })).toHaveCount(0);
-        const fits = await arena.evaluate((arena) => {
-          const bounds = arena.getBoundingClientRect();
-          const cards = Array.from(arena.querySelectorAll(".project-float-card"), (el) => el.getBoundingClientRect());
-          return cards.every((box, index) =>
-            box.left >= -1 && box.right <= innerWidth + 1 &&
-            box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1 &&
-            cards.slice(index + 1).every((other) =>
-              box.right <= other.left + 1 || box.left >= other.right - 1 ||
-              box.bottom <= other.top + 1 || box.top >= other.bottom - 1));
-        });
-        expect(fits, project.slug).toBe(true);
+        await expect(
+          arena.locator(".project-float-card[tabindex='0']"),
+        ).toHaveCount(3);
+        await expect(arena.locator(".project-float-card button")).toHaveCount(0);
+        await expect
+          .poll(
+            () =>
+              arena.evaluate((arena) => {
+                const bounds = arena.getBoundingClientRect();
+                const cards = Array.from(
+                  arena.querySelectorAll(".project-float-card"),
+                  (el) => el.getBoundingClientRect(),
+                );
+                const actions = arena.querySelector(
+                  ".project-float-card--actions",
+                )!;
+                const panel = actions.getBoundingClientRect();
+                const controls = Array.from(
+                  actions.querySelectorAll("a, button"),
+                  (el) => el.getBoundingClientRect(),
+                );
+                function fitInside(boxes: DOMRect[], parent: DOMRect) {
+                  return boxes.every(
+                    (box, index) =>
+                      box.left >= parent.left - 0.5 &&
+                      box.right <= parent.right + 0.5 &&
+                      box.top >= parent.top - 0.5 &&
+                      box.bottom <= parent.bottom + 0.5 &&
+                      boxes.slice(index + 1).every(
+                        (other) =>
+                          box.right <= other.left + 0.5 ||
+                          box.left >= other.right - 0.5 ||
+                          box.bottom <= other.top + 0.5 ||
+                          box.top >= other.bottom - 0.5,
+                      ),
+                  );
+                }
+                return (
+                  fitInside(cards, bounds) &&
+                  fitInside(controls, panel) &&
+                  controls.every(({ width, height }) => Math.min(width, height) >= 44)
+                );
+              }),
+            { message: project.slug + " at " + width },
+          )
+          .toBe(true);
       }
     }
   });
@@ -714,17 +873,13 @@ test.describe("portfolio behavior contract", () => {
     );
 
     await expect(firstArena).toHaveAttribute("data-active", "false");
-    const actionLabel = firstArena.locator(".project-action__label").first();
-    const readShimmerAnimation = () =>
-      actionLabel.evaluate(
-        (element) => getComputedStyle(element, "::before").animationName,
-      );
-
-    await expect.poll(readShimmerAnimation).toBe("none");
-
+    const actions = firstArena.locator(".project-float-card--actions");
+    await expect(actions).toHaveCSS("will-change", "auto");
     await scrollToSection(page, firstProject.slug);
     await expect(firstArena).toHaveAttribute("data-active", "true");
-    await expect.poll(readShimmerAnimation).toBe("project-action-shimmer");
+    await expect(actions).toHaveCSS("will-change", "transform");
+    await scrollToSection(page, "intro");
+    await expect(actions).toHaveCSS("will-change", "auto");
   });
 
   test("keeps project and contact destinations explicit", async ({ page }) => {
@@ -921,6 +1076,38 @@ test.describe("portfolio behavior contract", () => {
       ]);
   });
 
+  test("dragging a project link with a mouse moves the card without following the link", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop");
+    await openPortfolio(page);
+    await scrollToSection(page, projects[0].slug);
+    const card = page.locator(
+      `#${projects[0].slug} .project-float-card--actions`,
+    );
+    const link = card.getByRole("link").first();
+    await link.evaluate((a) => {
+      a.addEventListener("click", (event) => {
+        if (!event.defaultPrevented) a.dataset.followed = "true";
+        event.preventDefault();
+      });
+    });
+    const box = (await link.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y, { steps: 5 });
+    await expect(card).toHaveAttribute("data-dragging", "true");
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await link.boundingBox())!.x)
+      .toBeLessThan(box.x - 40);
+    expect(await link.getAttribute("data-followed")).toBeNull();
+    await link.click();
+    await expect(link).toHaveAttribute("data-followed", "true");
+  });
+
   test("supports keyboard repositioning without persisting the layout", async ({
     page,
   }) => {
@@ -931,12 +1118,10 @@ test.describe("portfolio behavior contract", () => {
     const mediaCard = page.locator(
       `#${project.slug} [data-floating-card-role="media"]`,
     );
-    const handle = mediaCard.getByRole("button", {
-      name: `Move ${project.title} media card`,
-    });
     const initialX = Number(await mediaCard.getAttribute("data-physics-x"));
 
-    await handle.focus();
+    await mediaCard.focus();
+    await expect(mediaCard).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect
       .poll(async () => Number(await mediaCard.getAttribute("data-physics-x")))
@@ -1184,15 +1369,14 @@ test.describe("portfolio behavior contract", () => {
     await openPortfolio(page, { reducedMotion: "reduce" });
 
     const motionStyles = await page.evaluate(() => ({
-      actionAnimation: getComputedStyle(
-        document.querySelector(".project-action__label")!,
-        "::before",
-      ).animationName,
+      actionTransition: getComputedStyle(
+        document.querySelector(".project-action")!,
+      ).transitionDuration,
       scrollBehavior: getComputedStyle(document.documentElement).scrollBehavior,
       scrollSnapType: getComputedStyle(document.documentElement).scrollSnapType,
     }));
 
-    expect(motionStyles.actionAnimation).toBe("none");
+    expect(motionStyles.actionTransition).toBe("0s");
     expect(motionStyles.scrollBehavior).toBe("auto");
     expect(motionStyles.scrollSnapType).toBe("none");
     await expect(page.getByRole("heading", { name: "About Me" })).toBeAttached();
@@ -1210,3 +1394,224 @@ function isExpectedDevelopmentWarning(message: string) {
       message.includes('loading="eager"'))
   );
 }
+
+test("touch can push a card to the wall, hold, reverse and resume scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile");
+  await openPortfolio(page, { reducedMotion: "no-preference" });
+  const cdp = await page.context().newCDPSession(page);
+  const arena = page.locator(`#${projects[0].slug} .project-float-arena`);
+  const media = arena.locator('[data-floating-card-role="media"]');
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    x = 0,
+    y = 0,
+  ) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        type === "touchEnd" || type === "touchCancel" ? [] : [{ x, y, id: 1 }],
+    });
+
+  try {
+    for (const [width, height] of [
+      [390, 844],
+      [382, 580],
+      [594, 368],
+      [669, 867],
+      [951, 585],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      await scrollToSection(page, projects[0].slug);
+      const before = await page.evaluate(() => scrollY);
+      const box = (await media.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const end = Math.min(height - 12, y + height * 0.55);
+      await touch("touchStart", x, y);
+      await expect(arena.locator("[data-dragging]")).toHaveCount(1);
+      for (let i = 1; i <= 8; i++)
+        await touch("touchMove", x, y + ((end - y) * i) / 8);
+      await page.waitForTimeout(350);
+      const held = await arena.evaluate(async (element) => {
+        const cards = [...element.querySelectorAll(".project-float-card")];
+        let gap = Infinity;
+        let movement = 0;
+        const start = cards.map((card) => card.getBoundingClientRect());
+        for (let i = 0; i < 12; i++) {
+          await new Promise(requestAnimationFrame);
+          const boxes = cards.map((card) => card.getBoundingClientRect());
+          boxes.forEach((box, index) => {
+            movement = Math.max(
+              movement,
+              Math.abs(box.y - start[index].y),
+              Math.abs(box.x - start[index].x),
+            );
+            for (const other of boxes.slice(index + 1)) {
+              gap = Math.min(
+                gap,
+                Math.max(
+                  other.x - box.right,
+                  box.x - other.right,
+                  other.y - box.bottom,
+                  box.y - other.bottom,
+                ),
+              );
+            }
+          });
+        }
+        return { gap, movement, y: start[0].y };
+      });
+      expect(held.gap).toBeGreaterThan(2);
+      expect(held.movement).toBeLessThan(1);
+      await touch("touchMove", x, end - 30);
+      await expect
+        .poll(async () => (await media.boundingBox())!.y)
+        .toBeLessThan(held.y - 5);
+      await touch(width === 382 ? "touchCancel" : "touchEnd");
+      await expect(arena.locator("[data-dragging]")).toHaveCount(0);
+      expect(await page.evaluate(() => scrollY)).toBe(before);
+    }
+
+    const copy = (await arena
+      .locator(".project-float-card--copy")
+      .boundingBox())!;
+    const start = await page.evaluate(() => scrollY);
+    await touch("touchStart", copy.x + 40, copy.y + 240);
+    for (let i = 1; i <= 6; i++)
+      await touch("touchMove", copy.x + 40, copy.y + 240 - i * 28);
+    await touch("touchEnd");
+    await expect
+      .poll(() => page.evaluate(() => scrollY))
+      .toBeGreaterThan(start + 40);
+    await expect(arena.locator("[data-dragging]")).toHaveCount(0);
+  } finally {
+    await cdp.detach();
+  }
+});
+
+test("keeps the current project in view through a fold and rotation", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile");
+  await openPortfolio(page);
+  const section = page.locator("#" + projects[2].slug);
+  await scrollToSection(page, projects[2].slug);
+  for (const [width, height] of [
+    [382, 580],
+    [594, 368],
+    [669, 867],
+    [951, 585],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+        ),
+    );
+    await expect
+      .poll(async () => Math.abs((await section.boundingBox())!.y), {
+        message: "Project position at width " + width,
+      })
+      .toBeLessThan(5);
+  }
+});
+
+test("draws the same interactive particle scene when WebGL is unavailable", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, type: string, options: unknown) {
+        return type.startsWith("webgl")
+          ? null
+          : Reflect.apply(original, this, [type, options]);
+      },
+    });
+  });
+  await openPortfolio(page, { reducedMotion: "no-preference" });
+  const scene = page.locator(".scene-frame canvas");
+  await expect(scene).toHaveAttribute("data-particle-backend", "canvas2d");
+  const readPixels = () =>
+    scene.evaluate((canvas: HTMLCanvasElement) => {
+      const pixels = canvas
+        .getContext("2d")!
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) count++;
+      return count;
+    });
+  const portrait = await readPixels();
+  expect(portrait).toBeGreaterThan(500);
+  await scrollToSection(page, projects[0].slug);
+  await expectActiveParticleObstacle(page, projects[0].slug);
+  const field = await readPixels();
+  expect(field).toBeGreaterThan(500);
+  expect(field).not.toEqual(portrait);
+  expect(errors).toEqual([]);
+});
+
+test("the theme switch leaves actions reachable and the video fills its card", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile");
+  await page.setViewportSize({ width: 951, height: 585 });
+  await openPortfolio(page);
+  await scrollToSection(page, projects[0].slug);
+  const actions = page.locator(
+    `#${projects[0].slug} [data-floating-card-role="actions"]`,
+  );
+  await actions.evaluate((card) => {
+    for (const key of ["ArrowRight", "ArrowDown"]) {
+      for (let i = 0; i < 30; i++) {
+        card.dispatchEvent(
+          new KeyboardEvent("keydown", { key, shiftKey: true, bubbles: true }),
+        );
+      }
+    }
+  });
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await expect(actions).toBeInViewport();
+  expect(
+    await actions.evaluate((card) => {
+      const r = card.getBoundingClientRect();
+      return card.contains(
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+      );
+    }),
+  ).toBe(true);
+  const videoProject = (projects as readonly ProjectEntry[]).find(
+    (project) => project.video,
+  )!;
+  await scrollToSection(page, videoProject.slug);
+  const videoCard = page.locator(
+    `#${videoProject.slug} [data-floating-card-role="media"]`,
+  );
+  expect(
+    await videoCard.evaluate((card) => {
+      const media = card.getBoundingClientRect();
+      const video = card.querySelector("video")!.getBoundingClientRect();
+      return video.width >= media.width - 1 && video.height >= media.height - 1;
+    }),
+  ).toBe(true);
+});

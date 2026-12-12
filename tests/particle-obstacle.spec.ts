@@ -5,6 +5,7 @@ import {
   applyParticleObstacleFlow,
   createParticleObstacleFlowState,
   createParticleObstacleResources,
+  prepareCpuObstacleFrame,
   type ParticleObstacleRuntime,
 } from "../lib/particle-obstacle-field";
 import { createParticleObstacleScreenFrame } from "../lib/particle-obstacle-geometry";
@@ -266,3 +267,26 @@ function simulateWakeReturn(withField: boolean) {
 
   return Math.hypot(flowState.offsets[0], flowState.offsets[1]);
 }
+
+test("nearby project particles share displacement without coupling distant rows or glyphs", () => {
+  for (const stride of [1, 2]) {
+    const state = createParticleObstacleFlowState(8000 / stride, stride);
+    const resources = createParticleObstacleResources();
+    const center = 2500;
+    const neighbor = state.neighbors[center * 4 + 1];
+    expect(neighbor).toBeGreaterThan(center);
+    expect(((neighbor - center) * stride) % 7).toBe(0);
+    state.offsets[center * 3] = 0.2;
+    prepareCpuObstacleFrame(state, 0);
+    const point = createParticleState();
+    applyParticleObstacleFlow(point, neighbor, [], state, resources, 1 / 60);
+    expect(point.x).toBe(0);
+    prepareCpuObstacleFrame(state, 1);
+    state.offsets[center * 3] = 0; // A later write cannot affect this frame.
+    applyParticleObstacleFlow(point, neighbor, [], state, resources, 1 / 60);
+    expect(point.x).toBeGreaterThan(0);
+    const distant = createParticleState();
+    applyParticleObstacleFlow(distant, 0, [], state, resources, 1 / 60);
+    expect(distant.x).toBe(0);
+  }
+});

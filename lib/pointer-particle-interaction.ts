@@ -360,7 +360,7 @@ export function applyPointerParticleInteraction(
         const sideY = motionX;
         const directionLength = Math.max(normalizedRadius, 0.0001);
         const seedDirectionLength = Math.max(
-          Math.hypot(particle.spreadX, particle.spreadY),
+          Math.sqrt(particle.spreadX ** 2 + particle.spreadY ** 2),
           0.0001,
         );
         const radialX =
@@ -421,8 +421,8 @@ export function applyPointerParticleInteraction(
     }
   }
 
-  const targetLength = Math.hypot(targetX, targetY, targetZ);
-  const hasHoverInfluence = targetLength > POINTER_MOTION_EPSILON;
+  const targetSquared = targetX ** 2 + targetY ** 2 + targetZ ** 2;
+  const hasHoverInfluence = targetSquared > POINTER_MOTION_EPSILON ** 2;
 
   if (!hasHoverInfluence && !wasTracked) {
     applyPressureRipples(particle, frame);
@@ -434,8 +434,8 @@ export function applyPointerParticleInteraction(
     POINTER_MOTION_EPSILON,
   );
 
-  if (targetLength > maxOffset) {
-    const scale = maxOffset / targetLength;
+  if (targetSquared > maxOffset ** 2) {
+    const scale = maxOffset / Math.sqrt(targetSquared);
     targetX *= scale;
     targetY *= scale;
     targetZ *= scale;
@@ -453,14 +453,14 @@ export function applyPointerParticleInteraction(
   velocityY += ((targetY - offsetY) * stiffness - velocityY * damping) * timestep;
   velocityZ += ((targetZ - offsetZ) * stiffness - velocityZ * damping) * timestep;
 
-  const velocityLength = Math.hypot(velocityX, velocityY, velocityZ);
+  const speedSquared = velocityX ** 2 + velocityY ** 2 + velocityZ ** 2;
   const maxParticleSpeed = Math.max(
     frame.hoverRadius * POINTER_MAX_PARTICLE_SPEED,
     0.1,
   );
 
-  if (velocityLength > maxParticleSpeed) {
-    const scale = maxParticleSpeed / velocityLength;
+  if (speedSquared > maxParticleSpeed ** 2) {
+    const scale = maxParticleSpeed / Math.sqrt(speedSquared);
     velocityX *= scale;
     velocityY *= scale;
     velocityZ *= scale;
@@ -470,28 +470,25 @@ export function applyPointerParticleInteraction(
   offsetY += velocityY * timestep;
   offsetZ += velocityZ * timestep;
 
-  const offsetLength = Math.hypot(offsetX, offsetY, offsetZ);
-  if (offsetLength > maxOffset) {
-    const scale = maxOffset / offsetLength;
+  const offsetSquared = offsetX ** 2 + offsetY ** 2 + offsetZ ** 2;
+  if (offsetSquared > maxOffset ** 2) {
+    const scale = maxOffset / Math.sqrt(offsetSquared);
     offsetX *= scale;
     offsetY *= scale;
     offsetZ *= scale;
   }
 
-  const remainingError = Math.hypot(
-    targetX - offsetX,
-    targetY - offsetY,
-    targetZ - offsetZ,
-  );
-  const remainingVelocity = Math.hypot(velocityX, velocityY, velocityZ);
-
+  const errorSquared =
+    (targetX - offsetX) ** 2 +
+    (targetY - offsetY) ** 2 +
+    (targetZ - offsetZ) ** 2;
+  const moving =
+    errorSquared > POINTER_MOTION_EPSILON ** 2 ||
+    speedSquared > POINTER_MOTION_EPSILON ** 2;
   if (
     !hasHoverInfluence &&
-    Math.abs(offsetX) <= POINTER_MOTION_EPSILON &&
-    Math.abs(offsetY) <= POINTER_MOTION_EPSILON &&
-    Math.abs(offsetZ) <= POINTER_MOTION_EPSILON &&
-    remainingError <= POINTER_MOTION_EPSILON &&
-    remainingVelocity <= POINTER_MOTION_EPSILON
+    !moving &&
+    offsetSquared <= POINTER_MOTION_EPSILON ** 2
   ) {
     offsetX = 0;
     offsetY = 0;
@@ -522,10 +519,7 @@ export function applyPointerParticleInteraction(
   particle.z += offsetZ;
   applyPressureRipples(particle, frame);
 
-  return (
-    remainingError > POINTER_MOTION_EPSILON ||
-    remainingVelocity > POINTER_MOTION_EPSILON
-  );
+  return moving;
 }
 
 export function getFaceTrackingWeight(
@@ -595,7 +589,7 @@ function applyPressureRipples(
     }
 
     const seedLength = Math.max(
-      Math.hypot(particle.spreadX, particle.spreadY),
+      Math.sqrt(particle.spreadX ** 2 + particle.spreadY ** 2),
       0.0001,
     );
     const radialX =

@@ -27,7 +27,7 @@ export type BuiltInSectionRendererId =
 type SectionRenderDefinition =
   | { type: "intro" }
   | { type: "content"; contentId: ContentSectionId }
-  | { type: "particle-text" }
+  | { type: "particle-text"; touchHint?: string }
   | { type: "project-card"; projectSlug: ProjectSlug }
   | { type: "skills" }
   | { type: "outro" }
@@ -116,7 +116,7 @@ export const sectionsBeforeProjects = [
   defineSection({
     id: "projects-stage",
     layout: "transform",
-    render: { type: "particle-text" },
+    render: { type: "particle-text", touchHint: "Hold a card to move it" },
     ariaLabel: "Projects",
     snapLocalProgress: 0.45,
     sceneBeats: [

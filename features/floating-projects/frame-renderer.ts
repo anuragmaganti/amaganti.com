@@ -25,13 +25,15 @@ type CardObstacleState = {
   velocityX: number;
   velocityY: number;
   angularVelocity: number;
+  renderedX: number;
+  renderedY: number;
 };
 
 const PREWARM_VERTICAL_VIEWPORT_RATIO = 0.55;
 const PREWARM_HORIZONTAL_VIEWPORT_RATIO = 0.2;
 const MAX_SCREEN_VELOCITY = 2400;
 const MAX_SCREEN_ANGULAR_VELOCITY = Math.PI * 1.5;
-const MOTION_SMOOTHING = 12;
+const MOTION_SMOOTHING = 20;
 const STICKY_SCROLL_COUPLING = 0.55;
 const WRITE_PHYSICS_DIAGNOSTICS = process.env.NODE_ENV !== "production";
 
@@ -61,6 +63,8 @@ export function createFloatingProjectFrameRenderer(
     velocityX: 0,
     velocityY: 0,
     angularVelocity: 0,
+    renderedX: NaN,
+    renderedY: NaN,
   }));
   const measurements: ArenaMeasurements = {
     valid: false,
@@ -112,28 +116,11 @@ export function createFloatingProjectFrameRenderer(
     refreshMeasurements(cardScale: number) {
       for (const role of floatingProjectCardRoles) {
         states[role].cornerRadius = readCornerRadius(elements[role]);
+        states[role].renderedX = NaN;
       }
       measurements.cardScale = cardScale;
       measurements.valid = false;
       measureArena(window.scrollY);
-    },
-    renderStacked(frame: SceneFrameState) {
-      batchParticleObstacleUpdates(() => {
-        for (const role of floatingProjectCardRoles) {
-          const rect = elements[role].getBoundingClientRect();
-          const state = states[role];
-          const x = rect.left + rect.width / 2;
-          const y = rect.top + rect.height / 2;
-          writeParticleObstacleGeometry(
-            state.entry.geometry, x, y, rect.width, rect.height, 0, state.cornerRadius,
-          );
-          updateObstacleMotion(state, frame, x, y, 0);
-          publishParticleObstacle(
-            state.entry,
-            getViewportApproachStrength(state.entry, window.innerWidth, window.innerHeight),
-          );
-        }
-      });
     },
     render(
       records: Map<FloatingProjectCardRole, FloatingProjectCardBody>,
@@ -147,24 +134,46 @@ export function createFloatingProjectFrameRenderer(
 
       const viewportWidth = Math.max(window.innerWidth, 1);
       const viewportHeight = Math.max(window.innerHeight, 1);
+      const dpr = window.devicePixelRatio || 1;
 
       batchParticleObstacleUpdates(() => {
         for (const record of records.values()) {
-          const { body, role, width, height } = record;
+          const { role, width, height } = record;
           const element = elements[role];
           const state = states[role];
           const layoutWidth = width / measurements.cardScale;
           const layoutHeight = height / measurements.cardScale;
+          let x = record.position.x - layoutWidth * 0.5;
+          let y = record.position.y - layoutHeight * 0.5;
+          if (!record.angle && !record.velocity.x && !record.velocity.y) {
+            // Align the scaled top-left edge in document coordinates.
+            const left = measurements.left + record.position.x - width / 2;
+            const top =
+              measurements.top +
+              measurements.scrollY +
+              record.position.y -
+              height / 2;
+            x += Math.round(left * dpr) / dpr - left;
+            y += Math.round(top * dpr) / dpr - top;
+          }
           const centerX =
-            measurements.left + body.position.x * measurements.scaleX;
+            measurements.left + (x + layoutWidth * 0.5) * measurements.scaleX;
           const centerY =
-            measurements.top + body.position.y * measurements.scaleY;
+            measurements.top + (y + layoutHeight * 0.5) * measurements.scaleY;
 
-          element.style.transform = `translate3d(${body.position.x - layoutWidth * 0.5}px, ${body.position.y - layoutHeight * 0.5}px, 0) rotate(${body.angle}rad) scale(${measurements.cardScale})`;
-          if (WRITE_PHYSICS_DIAGNOSTICS) {
-            element.dataset.physicsX = body.position.x.toFixed(2);
-            element.dataset.physicsY = body.position.y.toFixed(2);
-            element.dataset.physicsAngle = body.angle.toFixed(6);
+          if (
+            state.renderedX !== x ||
+            state.renderedY !== y ||
+            state.previousAngle !== record.angle
+          ) {
+            state.renderedX = x;
+            state.renderedY = y;
+            element.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${record.angle}rad) scale(${measurements.cardScale})`;
+            if (WRITE_PHYSICS_DIAGNOSTICS) {
+              element.dataset.physicsX = record.position.x.toFixed(2);
+              element.dataset.physicsY = record.position.y.toFixed(2);
+              element.dataset.physicsAngle = record.angle.toFixed(6);
+            }
           }
 
           writeParticleObstacleGeometry(
@@ -173,12 +182,12 @@ export function createFloatingProjectFrameRenderer(
             centerY,
             width * measurements.scaleX,
             height * measurements.scaleY,
-            body.angle,
+            record.angle,
             state.cornerRadius *
               measurements.cardScale *
               measurements.cornerScale,
           );
-          updateObstacleMotion(state, frame, centerX, centerY, body.angle);
+          updateObstacleMotion(state, frame, centerX, centerY, record.angle);
           publishParticleObstacle(
             state.entry,
             getViewportApproachStrength(
@@ -251,9 +260,7 @@ function updateObstacleMotion(
     1,
   );
   const stickyCurrentY =
-    scrollVelocityY *
-    (1 - cardMovementShare) *
-    STICKY_SCROLL_COUPLING;
+    scrollVelocityY * (1 - cardMovementShare) * STICKY_SCROLL_COUPLING;
 
   state.entry.motion.velocityX = state.velocityX;
   state.entry.motion.velocityY = clamp(
@@ -285,8 +292,7 @@ function getViewportApproachStrength(
     viewportHeight,
   );
   const normalizedDistance = Math.max(
-    horizontalDistance /
-      (viewportWidth * PREWARM_HORIZONTAL_VIEWPORT_RATIO),
+    horizontalDistance / (viewportWidth * PREWARM_HORIZONTAL_VIEWPORT_RATIO),
     verticalDistance / (viewportHeight * PREWARM_VERTICAL_VIEWPORT_RATIO),
   );
   const approach = clamp(1 - normalizedDistance, 0, 1);

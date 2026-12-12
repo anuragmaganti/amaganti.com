@@ -126,6 +126,8 @@ async function runBenchmark(browserInstance, profile) {
         hardwareConcurrency: navigator.hardwareConcurrency,
         devicePixelRatio: window.devicePixelRatio,
         particleBackend: canvas?.dataset.particleBackend ?? "unknown",
+        particleCount: Number(canvas?.dataset.particleCount),
+        initialCanvas: [canvas?.width, canvas?.height],
         renderer:
           gl && extension
             ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)
@@ -204,7 +206,9 @@ async function runBenchmark(browserInstance, profile) {
         .slice(1)
         .map((timestamp, index) => timestamp - frameTimestamps[index]);
 
+      const canvas = document.querySelector(".scene-frame canvas");
       return {
+        finalCanvas: [canvas?.width, canvas?.height],
         elapsedMs: frameTimestamps.at(-1) - frameTimestamps[0],
         frameCount: frameTimestamps.length,
         intervals,
@@ -216,11 +220,11 @@ async function runBenchmark(browserInstance, profile) {
     const afterMetrics = indexMetrics(await cdp.send("Performance.getMetrics"));
 
     return {
-      environment,
+      environment: { ...environment, finalCanvas: scenario.finalCanvas },
       elapsedMs: round(scenario.elapsedMs),
       frameCount: scenario.frameCount,
       framesPerSecond: round(
-        (scenario.frameCount / Math.max(scenario.elapsedMs, 1)) * 1_000,
+        (scenario.intervals.length / Math.max(scenario.elapsedMs, 1)) * 1_000,
       ),
       frameIntervalMs: summarizeSamples(scenario.intervals),
       framesOver20Ms: countAbove(scenario.intervals, 20),

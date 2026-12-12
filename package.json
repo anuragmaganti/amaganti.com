@@ -22,17 +22,14 @@
     "@vercel/speed-insights": "^2.0.0",
     "embla-carousel": "^8.6.0",
     "embla-carousel-react": "^8.6.0",
-    "matter-js": "^0.20.0",
     "motion": "12.37.0",
     "next": "16.2.11",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "thinking-orbs": "^0.1.1",
     "three": "0.182.0"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",
-    "@types/matter-js": "^0.20.2",
     "@types/node": "25.5.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",

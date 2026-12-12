@@ -117,18 +117,27 @@ same order automatically. At least one project is currently required.
 
 ### Floating project-card architecture
 
-Every project renders three independent cards for media, copy, and actions. The
-browser resets them to their authored positions on every load; drag state is
-deliberately not persisted.
+Every project renders three independent cards for media, copy, and actions.
+Reloading restores the starting positions. Only the preview drifts at rest.
+After a drag, text and controls settle level on device pixels for readability.
 
 - `features/floating-projects/config.ts` defines the reusable card roles and
   named starting-layout presets.
 - `features/floating-projects/layout.ts` resolves collision-safe responsive
-  placement from the selected preset.
-- `features/floating-projects/physics-world.ts` owns Matter bodies, collisions,
-  ambient motion, dragging, and native-refresh substeps.
+  placement from the selected preset and measured card sizes. The section grows
+  in the page when a short screen cannot fit all the content.
+- `features/floating-projects/physics-world.ts` sweeps each movement through
+  at most three cards, limits the push at the nearest wall, and applies
+  time-based tilt, drift and release friction.
+- `features/floating-projects/card-gestures.ts` lets a vertical swipe scroll
+  the page. Hold a card for 240 ms or pull sideways to drag. Action links
+  accept a sideways pull but keep taps and long presses native. Drag just outside
+  a video to move it without touching the player. Keyboard users can focus
+  a card and move it with the arrow keys.
 - `features/floating-projects/frame-renderer.ts` projects card bodies into DOM
   transforms and particle obstacles.
+- `styles/project-cards.css` handles the borderless cards and project links.
+  The cards and theme switch share the `--control-*` colors in `styles/foundation.css`.
 - `features/floating-projects/image-sizing.ts` normalizes screenshots by rendered
   area so portrait, square, and landscape assets remain visually comparable.
 - `lib/particle-obstacle-geometry.ts` measures oriented card frames.
@@ -220,10 +229,14 @@ directions.
 
 ## Particle runtime
 
-The particle engine has two interchangeable execution paths. Supported hardware
-uses a GPU simulation; unsupported or software-rendered environments retain the
-same scene through the CPU implementation.
+The particle engine uses GPU simulation on supported hardware and CPU
+simulation on software or limited renderers. If WebGL 2 is unavailable,
+Canvas 2D draws the CPU buffer with the same camera and section timeline.
 
+- `lib/particle-neighbors.ts` links each project point to nearby points in
+  the same depth band. Both backends share motion from the previous frame.
+- `lib/scene-resolution.ts` lowers the canvas pixel ratio after sustained
+  frame misses and restores it after stable rendering.
 - `lib/gpu-particles/textures.ts` packs authored morph targets and deterministic
   particle seeds into square floating-point textures.
 - `lib/gpu-particles/runtime.ts` owns the Three.js `GPUComputationRenderer`, its
@@ -240,8 +253,8 @@ renderers such as SwiftShader and llvmpipe use the CPU fallback unless a test
 explicitly forces the GPU path.
 
 The active backend is exposed on the canvas as
-`data-particle-backend="gpu"` or `data-particle-backend="cpu"`. This attribute is
-diagnostic only; application code should not branch on it.
+`data-particle-backend="gpu"`, `"cpu"`, or `"canvas2d"`. This attribute is
+for diagnostics only.
 
 ## Safe particle tuning
 
@@ -250,12 +263,14 @@ Use `particleVisualConfig` in `config/visual.ts` for owner-facing changes:
 - `density.maxPoints`: maximum shared point count. The shipped composition is
   characterized at `8000`.
 - `density.maxTouchCpuPoints` limits the work per frame when a touch device
-  uses the CPU particle simulation. The default draws up to 4000 points.
+  uses the CPU particle simulation. Canvas 2D uses the same 4000-point limit.
+- `rendering` sets the touch DPR ceiling and total canvas pixel budgets for
+  touch and desktop. Most phones can draw at their native 3× density.
 - `appearance.pointSizeScale`: global point-size multiplier.
 - `appearance.noiseScale`: global procedural-noise multiplier.
 - `appearance.darkProjectOpacityMultiplier`: project-field opacity adjustment
   applied only in dark mode.
-- `interaction.pointerRepulsionStrength`: cursor field multiplier; `0` disables
+- `interaction.pointerFlowStrength`: cursor field multiplier; `0` disables
   it.
 - `interaction.cardFlowStrength`: card-wake multiplier; `0` disables
   it.
@@ -328,7 +343,9 @@ reviewed visual change.
 
 `benchmark:particles` builds the production app and runs three desktop and
 three CPU-throttled mobile scroll traversals. It records frame timing, long
-tasks, and Chrome DevTools Protocol main-thread metrics. Useful overrides are:
+tasks, the initial and final canvas dimensions, and Chrome DevTools Protocol
+main-thread metrics. Set `PARTICLE_BENCHMARK_HEADLESS=false` for a windowed
+run at the display refresh rate. Useful overrides include the following.
 
 ```bash
 PARTICLE_BENCHMARK_URL=https://www.example.com \

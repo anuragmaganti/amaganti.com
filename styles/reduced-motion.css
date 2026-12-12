@@ -5,12 +5,12 @@
   }
 
   .content-stage-overlay__link,
-  .outro-contact-label {
+  .outro-contact-label,
+  .theme-toggle,
+  .theme-toggle__icon,
+  .project-action,
+  .project-action__icon {
     transition: none;
-  }
-
-  .project-action__label::before {
-    animation: none;
   }
 
   .scene-frame,

@@ -45,11 +45,10 @@ remain internal by design.
 
 ## Media shelves
 
-The media library is static rather than a runtime feed. This keeps rendering
-deterministic and prevents third-party metadata requests from delaying the
-portfolio. Add, remove, or manually reorder entries in `media/books.ts`,
-`media/movies.ts`, and `media/tv-shows.ts`; the endless tracks and reflections
-adapt to any non-empty item count automatically. The catalog helpers in
+The shelves use a static catalog so the portfolio can load without third-party
+metadata requests. Add, remove, or manually reorder entries in `media/books.ts`,
+`media/movies.ts`, and `media/tv-shows.ts`. Each cover casts a CSS shadow on the
+ledge and shows its title on hover or tap. The catalog helpers in
 `media/define-catalog.ts` supply repeated fields such as item kind, creator
 labels, default TV metadata, and standard movie artwork dimensions.
 

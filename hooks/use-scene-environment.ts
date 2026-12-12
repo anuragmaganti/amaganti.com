@@ -50,18 +50,22 @@ export function useIsDarkTheme() {
 export function resolveScenePixelRatio(
   devicePixelRatio: number,
   coarsePointer: boolean,
+  width: number,
+  height: number,
 ) {
   const validDevicePixelRatio =
     Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
       ? devicePixelRatio
       : 1;
 
-  return coarsePointer
-    ? Math.min(
-        validDevicePixelRatio,
-        particleVisualConfig.rendering.maxCoarsePointerDpr,
-      )
-    : validDevicePixelRatio;
+  const { maxCoarsePointerDpr, maxTouchPixels, maxDesktopPixels } =
+    particleVisualConfig.rendering;
+  const pixels = coarsePointer ? maxTouchPixels : maxDesktopPixels;
+  return Math.min(
+    validDevicePixelRatio,
+    coarsePointer ? maxCoarsePointerDpr : Infinity,
+    Math.max(1, Math.sqrt(pixels / Math.max(1, width * height))),
+  );
 }
 
 export function useScenePixelRatio() {
@@ -78,6 +82,8 @@ export function useScenePixelRatio() {
       const nextScenePixelRatio = resolveScenePixelRatio(
         devicePixelRatio,
         coarsePointerQuery.matches,
+        window.innerWidth,
+        window.innerHeight,
       );
 
       setScenePixelRatio((currentScenePixelRatio) =>

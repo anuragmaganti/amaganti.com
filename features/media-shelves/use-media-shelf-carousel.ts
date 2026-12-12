@@ -1,18 +1,8 @@
 "use client";
 
-import useEmblaCarousel, {
-  type UseEmblaCarouselType,
-} from "embla-carousel-react";
+import useEmblaCarousel from "embla-carousel-react";
 import { useReducedMotion } from "motion/react";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useEffectEvent, useState, type KeyboardEvent } from "react";
 
 import { useNaturalEmblaMotion } from "@/features/media-shelves/use-natural-embla-motion";
 
@@ -21,118 +11,30 @@ type MediaShelfCarouselOptions = {
   onSlidesInView: (indexes: readonly number[]) => void;
 };
 
-type EmblaCarouselApi = NonNullable<UseEmblaCarouselType[1]>;
-type EmblaOptions = NonNullable<Parameters<typeof useEmblaCarousel>[0]>;
-
-function readShelfStartAlignment(viewport: HTMLElement | null) {
-  const shelf = viewport?.closest<HTMLElement>(".media-shelf");
-  const firstSlide = viewport?.querySelector<HTMLElement>(
-    ".media-shelf__item",
-  );
-
-  if (!viewport || !shelf || !firstSlide) {
-    return 0;
-  }
-
-  const viewportMargin = Number.parseFloat(
-    getComputedStyle(viewport).marginLeft,
-  );
-  const itemGap = Number.parseFloat(getComputedStyle(firstSlide).paddingLeft);
-  const sideSpaceProbe = document.createElement("span");
-
-  sideSpaceProbe.style.cssText =
-    "position:absolute;display:block;visibility:hidden;width:var(--media-shelf-side-space);";
-  shelf.append(sideSpaceProbe);
-  const sideSpace = sideSpaceProbe.getBoundingClientRect().width;
-  sideSpaceProbe.remove();
-
-  return Math.abs(viewportMargin) + sideSpace - itemGap;
-}
-
-function syncReflectionTrack(
-  emblaApi: EmblaCarouselApi,
-  reflectionTrack: HTMLOListElement | null,
-) {
-  if (!reflectionTrack) {
-    return;
-  }
-
-  reflectionTrack.style.transform = emblaApi.containerNode().style.transform;
-  const slides = emblaApi.slideNodes();
-  const reflectionSlides = reflectionTrack.children;
-
-  for (let index = 0; index < reflectionSlides.length; index += 1) {
-    const reflectionSlide = reflectionSlides.item(index);
-    const slide = slides[index];
-
-    if (reflectionSlide instanceof HTMLElement && slide) {
-      reflectionSlide.style.transform = slide.style.transform;
-    }
-  }
-}
-
-function findCatalogBoundarySlide(
-  emblaApi: EmblaCarouselApi,
-  boundary: "first" | "last",
-) {
-  const slides = emblaApi.slideNodes();
-  const catalogIndex = boundary === "first" ? 0 : slides.length - 1;
-
-  return slides.findIndex(
-    (slide) => Number(slide.dataset.mediaItemIndex) === catalogIndex,
-  );
-}
-
 export function useMediaShelfCarousel({
   onScroll,
   onSlidesInView,
 }: MediaShelfCarouselOptions) {
   const reducedMotion = Boolean(useReducedMotion());
-  const viewportNodeRef = useRef<HTMLDivElement>(null);
-  const reflectionTrackRef = useRef<HTMLOListElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const options = useMemo<EmblaOptions>(
-    () => ({
-      align: () => readShelfStartAlignment(viewportNodeRef.current),
-      containScroll: false,
-      dragFree: !reducedMotion,
-      duration: reducedMotion ? 0 : 25,
-      loop: true,
-      slidesToScroll: 1,
-      startIndex: 1,
-      watchDrag: false,
-    }),
-    [reducedMotion],
-  );
-  const [emblaViewportRef, emblaApi] = useEmblaCarousel(options);
-  const viewportRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      viewportNodeRef.current = node;
-      emblaViewportRef(node);
-    },
-    [emblaViewportRef],
-  );
+  // Each slide owns its leading gap. The first one lines up with the heading.
+  const [viewportRef, emblaApi] = useEmblaCarousel({
+    align: "start",
+    containScroll: false,
+    dragFree: !reducedMotion,
+    duration: reducedMotion ? 0 : 25,
+    loop: true,
+    watchDrag: false,
+  });
   const notifyScroll = useEffectEvent(onScroll);
   const notifySlidesInView = useEffectEvent(onSlidesInView);
-
-  useNaturalEmblaMotion(emblaApi, reducedMotion);
+  const stopInertia = useNaturalEmblaMotion(emblaApi, reducedMotion);
 
   useEffect(() => {
-    if (!emblaApi) {
-      return;
-    }
-
-    const syncReflection = () => {
-      syncReflectionTrack(emblaApi, reflectionTrackRef.current);
-    };
-    const handleScroll = () => {
-      syncReflection();
-      notifyScroll();
-    };
-    const handleSlidesInView = () => {
-      syncReflection();
+    if (!emblaApi) return;
+    const handleScroll = () => notifyScroll();
+    const handleSlidesInView = () =>
       notifySlidesInView(emblaApi.slidesInView());
-    };
     const handlePointerDown = () => setIsDragging(true);
     const handlePointerUp = () => setIsDragging(false);
 
@@ -142,11 +44,9 @@ export function useMediaShelfCarousel({
       .on("pointerDown", handlePointerDown)
       .on("pointerUp", handlePointerUp)
       .on("settle", handlePointerUp)
-      .on("resize", handleSlidesInView)
       .on("reInit", handleSlidesInView);
 
     const initialFrame = window.requestAnimationFrame(handleSlidesInView);
-
     return () => {
       window.cancelAnimationFrame(initialFrame);
       emblaApi
@@ -155,43 +55,34 @@ export function useMediaShelfCarousel({
         .off("pointerDown", handlePointerDown)
         .off("pointerUp", handlePointerUp)
         .off("settle", handlePointerUp)
-        .off("resize", handleSlidesInView)
         .off("reInit", handleSlidesInView);
     };
   }, [emblaApi]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!emblaApi) {
-      return;
+  function step(direction: "previous" | "next") {
+    stopInertia();
+    if (direction === "previous") emblaApi?.scrollPrev(reducedMotion);
+    else emblaApi?.scrollNext(reducedMotion);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!emblaApi) return;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowRight":
+        event.preventDefault();
+        step(event.key === "ArrowLeft" ? "previous" : "next");
+        break;
+      case "Home":
+      case "End":
+        event.preventDefault();
+        stopInertia();
+        emblaApi.scrollTo(
+          event.key === "Home" ? 0 : emblaApi.slideNodes().length - 1,
+          reducedMotion,
+        );
     }
+  }
 
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      event.preventDefault();
-      if (event.key === "ArrowLeft") {
-        emblaApi.scrollPrev(reducedMotion);
-      } else {
-        emblaApi.scrollNext(reducedMotion);
-      }
-      return;
-    }
-
-    if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      const targetSlide = findCatalogBoundarySlide(
-        emblaApi,
-        event.key === "Home" ? "first" : "last",
-      );
-
-      if (targetSlide >= 0) {
-        emblaApi.scrollTo(targetSlide, reducedMotion);
-      }
-    }
-  };
-
-  return {
-    isDragging,
-    onKeyDown,
-    reflectionTrackRef,
-    viewportRef,
-  };
+  return { isDragging, onKeyDown, step, viewportRef };
 }

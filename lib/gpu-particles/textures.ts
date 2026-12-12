@@ -1,10 +1,12 @@
 import * as THREE from "three";
 
+import { createProjectNeighbors } from "@/lib/particle-neighbors";
 import type { PointCloudTargetId } from "@/lib/scene-types";
 
 export type ParticleTextureSet = {
   size: number;
   seeds: THREE.DataTexture;
+  neighbors: THREE.DataTexture;
   targets: Record<PointCloudTargetId, THREE.DataTexture>;
   dispose: () => void;
 };
@@ -31,6 +33,10 @@ export function createParticleTextureSet({
     seedData[targetOffset + 3] = 1;
   }
 
+  const neighbors = createFloatTexture(
+    createProjectNeighbors(pointCount, 1, size * size),
+    size,
+  );
   const seedTexture = createFloatTexture(seedData, size);
   const targets = Object.fromEntries(
     Object.entries(morphTargets).map(([id, positions]) => {
@@ -53,9 +59,11 @@ export function createParticleTextureSet({
   return {
     size,
     seeds: seedTexture,
+    neighbors,
     targets,
     dispose() {
       seedTexture.dispose();
+      neighbors.dispose();
       Object.values(targets).forEach((texture) => texture.dispose());
     },
   };

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   openPortfolio,
+  projectSamples,
   scrollToSection,
   stableCheckpoints,
   type PortfolioTheme,
@@ -10,7 +11,7 @@ import {
 const themes: readonly PortfolioTheme[] = ["dark", "light"];
 const responsiveCheckpointIds = new Set([
   "about-stage",
-  stableCheckpoints[3].id,
+  ...projectSamples.map(({ slug }) => slug),
   "media-shelves-stage",
   "outro",
 ]);

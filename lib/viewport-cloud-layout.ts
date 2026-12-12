@@ -13,6 +13,10 @@ const MOBILE_FACE_SCALE = 1.2;
 const MOBILE_INTRO_FACE_OFFSET_Y = 0.12;
 const MOBILE_OUTRO_FACE_OFFSET_Y = -0.105;
 
+export function isCompactScene(width: number, height: number) {
+  return width <= 900 || height <= 660;
+}
+
 type ScreenFrame = {
   minX: number;
   maxX: number;
@@ -249,8 +253,7 @@ export function applyViewportCloudLayout(
   );
   const mobileViewportWeight =
     viewportWidth <= MOBILE_VIEWPORT_MAX_WIDTH ? 1 : 0;
-  const compactViewport =
-    viewportWidth <= 900 || (viewportWidth <= 1000 && viewportHeight <= 500);
+  const compactViewport = isCompactScene(viewportWidth, viewportHeight);
   let targetCenterX = lerp(
     resources.currentFrame.centerX,
     resources.referenceFrame.centerX,
@@ -278,7 +281,9 @@ export function applyViewportCloudLayout(
     const currentWidth = resources.currentFrame.width * viewportWidth * 0.5;
     const currentHeight = resources.currentFrame.height * viewportHeight * 0.5;
     const needsIntroFrame =
-      compactViewport || introCopyFrame.centered || safeWidth < currentWidth * 0.88;
+      compactViewport ||
+      introCopyFrame.centered ||
+      (1 + resources.currentFrame.minX) * viewportWidth * 0.5 < safeLeft;
 
     if (needsIntroFrame) {
       const introFitScale = clamp(
