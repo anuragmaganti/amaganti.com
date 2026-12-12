@@ -30,9 +30,9 @@ Define its renderer and weighted scene beats in [sections.ts](sections.ts). A be
 ## Replace the scan
 
 ```sh
-npm run point-cloud:convert -- path/to/scan.ply public/models/face-points.bin
+npm run point-cloud:convert -- path/to/scan.ply assets/face-points.bin
 ```
 
-The binary format is headerless little-endian XYZ triplets of 32-bit floats. A point occupies 12 bytes. The loader samples the source up to `density.maxPoints`, applies X, Y, and Z rotations in radians, then normalizes the result. Adjust the orientation in `particleVisualConfig.headAsset`. The renderer handles viewport fitting.
+The binary format is headerless little-endian XYZ triplets of 32-bit floats. A point occupies 12 bytes. The [static route](../app/models/face-points.bin/route.ts) samples the full scan at build time using `density.maxPoints`. The browser applies X, Y, and Z rotations in radians and normalizes the result. Adjust the orientation in `particleVisualConfig.headAsset`. The renderer handles viewport fitting.
 
 Run `npm run test:unit` to check assets and geometry. Review both themes before updating any [visual baselines](../tests/visual.spec.ts-snapshots) with `npm run test:e2e:update`.

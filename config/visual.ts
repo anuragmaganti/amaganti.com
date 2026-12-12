@@ -21,7 +21,10 @@ export type PointCloudTextTarget = {
   haloRadius: number;
 };
 
-type PointCloudTextTargetDefinition = Omit<PointCloudTextTarget, "id">;
+type PointCloudTextTargetDefinition = Omit<
+  PointCloudTextTarget,
+  "id" | "fontFamily"
+>;
 
 function defineParticleTextTargets<
   const Targets extends Record<string, PointCloudTextTargetDefinition>,
@@ -36,7 +39,6 @@ function defineParticleTextTargets<
 export const particleTextTargets = defineParticleTextTargets({
   "about-me": {
     label: "About Me",
-    fontFamily: "Instrument Sans",
     fontWeight: 700,
     fillDensity: 0.93,
     haloDensity: 0.07,
@@ -47,7 +49,6 @@ export const particleTextTargets = defineParticleTextTargets({
   },
   projects: {
     label: "Projects",
-    fontFamily: "Instrument Sans",
     fontWeight: 700,
     fillDensity: 0.84,
     haloDensity: 0.18,

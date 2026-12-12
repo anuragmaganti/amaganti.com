@@ -77,6 +77,12 @@ test("uses the configured default and persists explicit themes", async ({
 });
 
 test("keeps project and contact destinations explicit", async ({ page }) => {
+  const requested = new Set<string>();
+  page.on("request", (request) => {
+    if (request.resourceType() === "image") {
+      requested.add(new URL(request.url()).pathname);
+    }
+  });
   await openPortfolio(page);
 
   for (const project of projects as readonly ProjectEntry[]) {
@@ -96,14 +102,12 @@ test("keeps project and contact destinations explicit", async ({ page }) => {
 
     if (project.video) {
       const video = card.getByLabel(project.video.label);
+      const poster = project.video.posterSrc.src;
 
       await expect(video).toHaveAttribute("controls", "");
       await expect(video).toHaveAttribute("playsinline", "");
       await expect(video).toHaveAttribute("preload", "none");
-      await expect(video).toHaveAttribute(
-        "poster",
-        project.video.posterSrc.src,
-      );
+      expect(requested.has(poster)).toBe(false);
       await expect(video.locator("source")).toHaveAttribute(
         "src",
         project.video.src,
@@ -111,6 +115,8 @@ test("keeps project and contact destinations explicit", async ({ page }) => {
       await expect(video).not.toHaveAttribute("autoplay", "");
 
       await scrollToSection(page, project.slug);
+      await expect(video).toHaveAttribute("poster", poster);
+      await expect.poll(() => requested.has(poster)).toBe(true);
       await expect(video).toHaveAttribute("preload", "metadata");
     } else {
       await expect(card.locator("img")).toHaveAttribute("loading", "lazy");

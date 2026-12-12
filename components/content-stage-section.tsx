@@ -1,12 +1,8 @@
 "use client";
 
 import type { MotionValue } from "motion";
-import {
-  motion,
-  useMotionTemplate,
-  useMotionValue,
-  useTransform,
-} from "motion/react";
+import { useMotionTemplate, useMotionValue, useTransform } from "motion/react";
+import * as motion from "motion/react-m";
 import { useEffect, useRef } from "react";
 
 import {

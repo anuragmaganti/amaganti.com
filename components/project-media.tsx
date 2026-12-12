@@ -51,7 +51,7 @@ function ProjectVideo({
       (isNearViewport) => {
         if (isNearViewport) setShouldPreload(true);
       },
-      { marginViewportRatio: 0.75, once: true },
+      { marginViewportRatio: 1.5, once: true },
     );
   }, []);
 
@@ -66,7 +66,7 @@ function ProjectVideo({
       controls
       playsInline
       preload={shouldPreload ? "metadata" : "none"}
-      poster={video.posterSrc.src}
+      poster={shouldPreload ? video.posterSrc.src : undefined}
       aria-label={video.label}
       onError={onError}
     >

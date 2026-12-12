@@ -1,11 +1,9 @@
 import type { Metadata, Viewport } from "next";
 
-import "@fontsource/instrument-sans/400.css";
-import "@fontsource/instrument-sans/600.css";
-import "@fontsource/instrument-sans/700.css";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
+import { instrumentSans, instrumentSansExtended } from "@/app/fonts";
 import { siteConfig } from "@/config/site";
 import { themeConfig } from "@/config/visual";
 
@@ -80,6 +78,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      className={`${instrumentSans.variable} ${instrumentSansExtended.variable}`}
       data-theme={themeConfig.defaultTheme}
       suppressHydrationWarning
     >

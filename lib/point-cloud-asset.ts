@@ -18,10 +18,7 @@ export function parsePointCloudBuffer(buffer: ArrayBuffer) {
   return points;
 }
 
-export function samplePositions(
-  source: Float32Array,
-  maxPoints: number,
-): Float32Array {
+export function samplePositions(source: Float32Array, maxPoints: number) {
   const pointCount = Math.floor(source.length / 3);
 
   if (!pointCount || pointCount <= maxPoints) {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 
+import { GET as getFacePoints } from "@/app/models/face-points.bin/route";
 import { mediaShelves } from "@/config/media-shelves";
 import {
   getMediaArtworkKey,
@@ -14,7 +15,10 @@ import artworkManifest from "@/config/media/artwork-manifest.json";
 import { projects, type ProjectEntry } from "@/config/projects";
 import { siteConfig } from "@/config/site";
 import { particleVisualConfig } from "@/config/visual";
-import { parsePointCloudBuffer } from "@/lib/point-cloud-asset";
+import {
+  parsePointCloudBuffer,
+  samplePositions,
+} from "@/lib/point-cloud-asset";
 
 const asset = (src: string) => join(process.cwd(), "public", src);
 
@@ -64,10 +68,14 @@ test("project images and the share preview reserve their actual dimensions", asy
   }
 });
 
-test("the deployed point cloud contains finite XYZ triplets", async () => {
-  const data = await readFile(asset(particleVisualConfig.headAsset.path));
-  const points = parsePointCloudBuffer(Uint8Array.from(data).buffer);
-  expect(points.length).toBeGreaterThan(0);
+test("the deployed scan preserves the exact coordinates and order used by the renderer", async () => {
+  const data = await readFile("assets/face-points.bin");
+  const source = parsePointCloudBuffer(Uint8Array.from(data).buffer);
+  const response = await getFacePoints();
+  const points = parsePointCloudBuffer(await response.arrayBuffer());
+  const limit = particleVisualConfig.density.maxPoints;
+  expect(points).toHaveLength(limit * 3);
+  expect(points).toEqual(samplePositions(source, limit));
 });
 
 test("non-finite coordinates cannot propagate into the camera bounds", () => {

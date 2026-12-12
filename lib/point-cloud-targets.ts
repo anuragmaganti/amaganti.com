@@ -181,13 +181,13 @@ function createTextMorphTarget(
 
   const maxTextWidth = canvasWidth * 0.88;
   let fontSize = Math.floor(canvasHeight * 0.66);
-  context.font = `${target.fontWeight} ${fontSize}px "${target.fontFamily}", sans-serif`;
+  context.font = `${target.fontWeight} ${fontSize}px ${target.fontFamily}, sans-serif`;
 
   const metrics = context.measureText(target.label);
 
   if (metrics.width > maxTextWidth && metrics.width > 0) {
     fontSize = Math.floor(fontSize * (maxTextWidth / metrics.width));
-    context.font = `${target.fontWeight} ${fontSize}px "${target.fontFamily}", sans-serif`;
+    context.font = `${target.fontWeight} ${fontSize}px ${target.fontFamily}, sans-serif`;
   }
 
   context.fillText(target.label, canvasWidth * 0.5, canvasHeight * 0.5);

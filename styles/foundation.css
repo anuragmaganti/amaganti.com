@@ -1,8 +1,8 @@
 :root {
   --bg: #020202;
-  --font-display: "Instrument Sans";
-  --font-body: "Instrument Sans";
-  --font-mono: "Instrument Sans";
+  --font-display: var(--instrument-sans), var(--instrument-sans-extended);
+  --font-body: var(--font-display);
+  --font-mono: var(--font-display);
   --fg: #f5f7fb;
   --fg-muted: rgba(245, 247, 251, 0.72);
   --fg-soft: rgba(245, 247, 251, 0.48);

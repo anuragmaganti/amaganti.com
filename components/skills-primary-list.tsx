@@ -2,11 +2,11 @@
 
 import type { MotionValue } from "motion";
 import {
-  motion,
   useMotionValue,
   useMotionValueEvent,
   useTransform,
 } from "motion/react";
+import * as motion from "motion/react-m";
 import { useEffect, useRef, type RefObject } from "react";
 
 import type { SkillEntry } from "@/config/skills";

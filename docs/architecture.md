@@ -2,6 +2,12 @@
 
 Next.js prerenders the page content. React Three Fiber mounts a single fixed canvas in the browser. The text, links, project controls, and video are real HTML elements, so hit testing and keyboard focus stay with the browser.
 
+## First load
+
+The HTML includes every section and preloads one [variable font](../app/fonts.ts) for the intro. React loads the [interactive portfolio](../app/page.tsx) separately. The [video poster](../components/project-media.tsx) and metadata load as the project approaches the viewport.
+
+At build time, a [static route](../app/models/face-points.bin/route.ts) selects the same 8,000 XYZ triplets the renderer uses from the full scan. The browser [fetches those points](../hooks/use-point-cloud-source.ts) while the renderer downloads. If the scan arrives late or fails, the canvas can still start with a generated face.
+
 ## How a project gets onto the screen
 
 1. [The section registry](../config/sections.ts) inserts one section per project, including a handoff to the next project's particle field. [The page renderer](../components/portfolio-experience.tsx) dispatches on the section type. Each renderer uses the [same section frame](../components/portfolio-section-frame.tsx) for measurement, accessible naming, and snap points.

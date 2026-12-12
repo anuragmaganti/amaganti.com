@@ -1,6 +1,13 @@
 "use client";
 
-import { MotionConfig, motion, useSpring, useTransform } from "motion/react";
+import {
+  domAnimation,
+  LazyMotion,
+  MotionConfig,
+  useSpring,
+  useTransform,
+} from "motion/react";
+import * as motion from "motion/react-m";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, type ReactElement } from "react";
 
@@ -23,6 +30,7 @@ import { contentSectionsById } from "@/config/content-sections";
 import { projectsBySlug } from "@/config/projects";
 import { portfolioSections } from "@/config/sections";
 import { MediaShelvesSection } from "@/features/media-shelves/media-shelves-section";
+import { usePointCloudSource } from "@/hooks/use-point-cloud-source";
 import {
   useMeasuredSceneTimeline,
   usePortfolioScrollProgress,
@@ -38,7 +46,24 @@ const SceneCanvas = dynamic(
   },
 );
 
-export function PortfolioExperience() {
+function PortfolioScene(props: Pick<SectionProps, "timeline" | "progress">) {
+  // Fetch the scan in parallel with the renderer. Keep the response update
+  // local to the scene so it doesn't re-render every section.
+  const positions = usePointCloudSource();
+  return <SceneCanvas {...props} positions={positions} />;
+}
+
+export default function PortfolioExperience() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domAnimation} strict>
+        <PortfolioContent />
+      </LazyMotion>
+    </MotionConfig>
+  );
+}
+
+function PortfolioContent() {
   const shellRef = useRef<HTMLDivElement>(null);
   const scrollYProgress = usePortfolioScrollProgress(shellRef);
   const timeline = useMeasuredSceneTimeline(shellRef);
@@ -65,60 +90,58 @@ export function PortfolioExperience() {
   );
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="portfolio-shell" ref={shellRef}>
-        <motion.div
-          className="intro-backdrop"
-          aria-hidden
-          style={{ opacity: introBackdropOpacity }}
-        />
+    <div className="portfolio-shell" ref={shellRef}>
+      <motion.div
+        className="intro-backdrop"
+        aria-hidden
+        style={{ opacity: introBackdropOpacity }}
+      />
 
-        <motion.div
-          className="scene-frame"
-          aria-hidden
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{
-            delay: INTRO_SCENE_DELAY,
-            duration: 1.08,
-            ease: INTRO_LOAD_EASE,
-          }}
-        >
-          <SceneCanvas progress={sceneProgress} timeline={timeline} />
-        </motion.div>
+      <motion.div
+        className="scene-frame"
+        aria-hidden
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{
+          delay: INTRO_SCENE_DELAY,
+          duration: 1.08,
+          ease: INTRO_LOAD_EASE,
+        }}
+      >
+        <PortfolioScene progress={sceneProgress} timeline={timeline} />
+      </motion.div>
 
-        <motion.div
-          className="site-chrome"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{
-            delay: INTRO_CHROME_DELAY,
-            duration: 0.72,
-            ease: INTRO_LOAD_EASE,
-          }}
-        >
-          <div className="scroll-meter-shell" aria-hidden>
-            <motion.span
-              className="scroll-meter"
-              style={{ scaleX: meterScale }}
-            />
-          </div>
-        </motion.div>
+      <motion.div
+        className="site-chrome"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{
+          delay: INTRO_CHROME_DELAY,
+          duration: 0.72,
+          ease: INTRO_LOAD_EASE,
+        }}
+      >
+        <div className="scroll-meter-shell" aria-hidden>
+          <motion.span
+            className="scroll-meter"
+            style={{ scaleX: meterScale }}
+          />
+        </div>
+      </motion.div>
 
-        <ThemeToggle />
+      <ThemeToggle />
 
-        <main className="page-stage" id="main-content">
-          {portfolioSections.map((section) => (
-            <PortfolioSectionRenderer
-              key={section.id}
-              section={section}
-              progress={sceneProgress}
-              timeline={timeline}
-            />
-          ))}
-        </main>
-      </div>
-    </MotionConfig>
+      <main className="page-stage" id="main-content">
+        {portfolioSections.map((section) => (
+          <PortfolioSectionRenderer
+            key={section.id}
+            section={section}
+            progress={sceneProgress}
+            timeline={timeline}
+          />
+        ))}
+      </main>
+    </div>
   );
 }
 

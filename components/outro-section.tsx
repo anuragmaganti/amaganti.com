@@ -1,7 +1,8 @@
 "use client";
 
 import type { MotionValue } from "motion";
-import { motion, useMotionTemplate, useTransform } from "motion/react";
+import { useMotionTemplate, useTransform } from "motion/react";
+import * as motion from "motion/react-m";
 
 import {
   PortfolioSectionFrame,

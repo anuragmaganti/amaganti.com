@@ -6,11 +6,11 @@ import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
+import { instrumentSans } from "@/app/fonts";
 import { particleTextTargets, particleVisualConfig } from "@/config/visual";
 import { useIntroCopyFrame } from "@/hooks/use-intro-copy-frame";
 import { TOUCH_PRIMARY_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useOutroContactFrame } from "@/hooks/use-outro-contact-frame";
-import { usePointCloudSource } from "@/hooks/use-point-cloud-source";
 import { usePointerParticleEvents } from "@/hooks/use-pointer-particle-events";
 import {
   useIsDarkTheme,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/particle-obstacle-store";
 import { createParticleRenderer } from "@/lib/particle-renderer";
 import { createParticleScene, createPointerInput } from "@/lib/particle-scene";
+import { generateFallbackFacePoints } from "@/lib/point-cloud-asset";
 import { createMorphTargets } from "@/lib/point-cloud-targets";
 import {
   createSceneDiagnostics,
@@ -42,16 +43,24 @@ import type { SceneTimeline } from "@/lib/scene-types";
 import { isCompactScene } from "@/lib/viewport-cloud-layout";
 
 type SceneCanvasProps = {
+  positions: Float32Array | null;
   progress: MotionValue<number>;
   timeline: SceneTimeline;
 };
 
-const textTargets = Object.values(particleTextTargets);
-const fontDescriptors = textTargets.map(
-  (target) => `${target.fontWeight} 220px "${target.fontFamily}"`,
+const textTargets = Object.values(particleTextTargets).map((target) => ({
+  ...target,
+  fontFamily: instrumentSans.style.fontFamily,
+}));
+const fontDescriptors = Array.from(
+  new Set(
+    textTargets.map(
+      (target) => `${target.fontWeight} 220px ${target.fontFamily}`,
+    ),
+  ),
 );
 
-export function SceneCanvas({ progress, timeline }: SceneCanvasProps) {
+export function SceneCanvas(props: SceneCanvasProps) {
   const maxDpr = useScenePixelRatio();
   return (
     <Canvas
@@ -61,12 +70,13 @@ export function SceneCanvas({ progress, timeline }: SceneCanvasProps) {
       resize={{ scroll: false, debounce: { resize: 0, scroll: 0 } }}
       gl={createParticleRenderer}
     >
-      <PointCloud progress={progress} timeline={timeline} maxDpr={maxDpr} />
+      <PointCloud {...props} maxDpr={maxDpr} />
     </Canvas>
   );
 }
 
 function PointCloud({
+  positions,
   progress,
   timeline,
   maxDpr,
@@ -77,8 +87,11 @@ function PointCloud({
   const dark = useIsDarkTheme();
   const reducedMotion = Boolean(useReducedMotion());
   const touchPrimary = useMediaQuery(TOUCH_PRIMARY_QUERY);
-  const basePositions = usePointCloudSource(
-    particleVisualConfig.density.maxPoints,
+  const basePositions = useMemo(
+    () =>
+      positions ??
+      generateFallbackFacePoints(particleVisualConfig.density.maxPoints),
+    [positions],
   );
   const typographyVersion = useTypographyVersion(fontDescriptors);
   const pointer = useMemo(() => createPointerInput(), []);

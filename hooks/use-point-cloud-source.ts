@@ -1,70 +1,43 @@
 "use client";
 
-import { startTransition, useEffect, useMemo, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 
 import { particleVisualConfig } from "@/config/visual";
 import {
-  generateFallbackFacePoints,
   normalizePositions,
   orientImportedPositions,
   parsePointCloudBuffer,
-  samplePositions,
 } from "@/lib/point-cloud-asset";
 
-export function usePointCloudSource(maxPoints: number) {
-  const [rawAssetPositions, setRawAssetPositions] =
-    useState<Float32Array | null>(null);
-  const fallbackPositions = useMemo(
-    () => generateFallbackFacePoints(maxPoints),
-    [maxPoints],
-  );
+async function loadScan(signal: AbortSignal) {
+  const response = await fetch(particleVisualConfig.headAsset.path, { signal });
+  if (!response.ok) {
+    throw new Error(`Point cloud request failed with ${response.status}`);
+  }
+  const points = parsePointCloudBuffer(await response.arrayBuffer());
+  return normalizePositions(orientImportedPositions(points));
+}
+
+export function usePointCloudSource() {
+  const [positions, setPositions] = useState<Float32Array | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const commitPositions = (positions: Float32Array | null) => {
-      if (controller.signal.aborted || !positions || !positions.length) {
-        return;
-      }
-
-      startTransition(() => {
-        setRawAssetPositions(positions);
-      });
-    };
-
-    void fetch(particleVisualConfig.headAsset.path, {
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Point cloud request failed with ${response.status}`);
-        }
-
-        return response.arrayBuffer();
-      })
-      .then((buffer) => {
-        commitPositions(parsePointCloudBuffer(buffer));
+    const { signal } = controller;
+    void loadScan(signal)
+      .then((scan) => {
+        if (!signal.aborted) startTransition(() => setPositions(scan));
       })
       .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
+        if (!signal.aborted) {
           console.warn(
             "Falling back to the generated face point cloud.",
             error,
           );
         }
       });
-
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, []);
 
-  return useMemo(() => {
-    if (!rawAssetPositions) {
-      return fallbackPositions;
-    }
-
-    return normalizePositions(
-      orientImportedPositions(samplePositions(rawAssetPositions, maxPoints)),
-    );
-  }, [fallbackPositions, maxPoints, rawAssetPositions]);
+  return positions;
 }

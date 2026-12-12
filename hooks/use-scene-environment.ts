@@ -33,8 +33,18 @@ export function useIsDarkTheme() {
   return isDarkTheme;
 }
 
+function readScenePixelRatio() {
+  return resolveScenePixelRatio(
+    window.devicePixelRatio,
+    window.matchMedia(TOUCH_PRIMARY_QUERY).matches,
+    window.innerWidth,
+    window.innerHeight,
+  );
+}
+
 export function useScenePixelRatio() {
-  const [scenePixelRatio, setScenePixelRatio] = useState(1);
+  // The canvas only mounts in the browser. Allocate its final buffer up front.
+  const [scenePixelRatio, setScenePixelRatio] = useState(readScenePixelRatio);
 
   useEffect(() => {
     let resolutionQuery: MediaQueryList | null = null;
@@ -42,14 +52,7 @@ export function useScenePixelRatio() {
 
     const updateScenePixelRatio = () => {
       const devicePixelRatio = window.devicePixelRatio || 1;
-      const nextScenePixelRatio = resolveScenePixelRatio(
-        devicePixelRatio,
-        coarsePointerQuery.matches,
-        window.innerWidth,
-        window.innerHeight,
-      );
-
-      setScenePixelRatio(nextScenePixelRatio);
+      setScenePixelRatio(readScenePixelRatio());
 
       resolutionQuery?.removeEventListener("change", updateScenePixelRatio);
       resolutionQuery = window.matchMedia(
