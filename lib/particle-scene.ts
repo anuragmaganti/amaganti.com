@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
 import { particleVisualConfig } from "@/config/visual";
-import { lerp } from "@/lib/math";
+import { chapterSpan, storyStart, handoff } from "@/config/content-sections";
+import type { ContactId, createSculptures } from "@/lib/sculptures/motion";
+import { lerp, smoothstep01 } from "@/lib/math";
 import {
   createParticleObstacleResources,
   resolveParticleObstacleFrame,
@@ -39,6 +41,9 @@ export function createPointerInput() {
 }
 
 type SceneFrame = {
+  sculptures: ReturnType<typeof createSculptures> | null;
+  aboutRange: [number, number];
+  contact: ContactId | null;
   camera: THREE.PerspectiveCamera;
   width: number;
   height: number;
@@ -86,6 +91,7 @@ export function createParticleScene(
     blend: number,
     from: PointCloudTargetId,
     to: PointCloudTargetId,
+    storyWeight: number,
   ) {
     const { camera, phase, width, height, intro, outro } = frame;
     camera.position.set(...phase.camera.position);
@@ -98,7 +104,7 @@ export function createParticleScene(
     cloud.position.set(...phase.cloud.position);
     cloud.rotation.set(...phase.cloud.rotation);
     cloud.scale.setScalar(phase.cloud.scale);
-    const scale = applyViewportCloudLayout({
+    let scale = applyViewportCloudLayout({
       cloud,
       camera,
       phaseState: phase,
@@ -115,6 +121,29 @@ export function createParticleScene(
       outro.placeBelowFace((1 - layout.currentFrame.minY) * height * 0.5);
     }
 
+    if (storyWeight > 0) {
+      // Fit the sculpture to its half of the viewport in camera space.
+      const portrait = width <= height;
+      const frustum =
+        2 * camera.position.z * Math.tan((camera.fov * Math.PI) / 360);
+      const size = portrait
+        ? Math.min(0.216, (0.405 * width) / height)
+        : Math.min(0.355, (0.188 * width) / height);
+      const x = portrait ? 0 : (0.225 * width) / height;
+      const y = portrait ? 0.234 : 0;
+      cloud.position.x = lerp(
+        cloud.position.x,
+        phase.camera.target[0] + frustum * x,
+        storyWeight,
+      );
+      cloud.position.y = lerp(
+        cloud.position.y,
+        phase.camera.target[1] + frustum * y,
+        storyWeight,
+      );
+      cloud.scale.setScalar(lerp(cloud.scale.x, frustum * size, storyWeight));
+      scale = lerp(scale, Math.max(0.48, frustum * size * 1.18), storyWeight);
+    }
     const tracking =
       getFaceTrackingWeight(
         phase.current.cloud.shape,
@@ -150,8 +179,11 @@ export function createParticleScene(
     const { pointerCurrent, pointerTarget, pointerPresenceTarget } = pointer;
     const from = resolveMorphTargetId(current.cloud);
     const to = resolveMorphTargetId(next.cloud);
-    const blend = reducedMotion ? Math.min(mix, 0.6) : mix;
-    elapsed += delta;
+    const blend =
+      reducedMotion && !current.key.startsWith("about-")
+        ? Math.min(mix, 0.6)
+        : mix;
+    elapsed += Math.min(delta, 0.05);
     updatePointerState(
       pointerCurrent,
       pointerTarget,
@@ -159,7 +191,36 @@ export function createParticleScene(
       pointerPresenceTarget.current,
       delta,
     );
-    const scale = positionCloud(frame, blend, from, to);
+
+    const { sculptures, aboutRange } = frame;
+    let sculpture: Float32Array | null = null;
+    let storyWeight = 0;
+    const storyPhase =
+      current.key === "about-reading" || current.key === "about-title";
+    if (sculptures) {
+      const time = reducedMotion ? 0 : elapsed;
+      if (storyPhase) {
+        const local =
+          (progress - aboutRange[0]) / (aboutRange[1] - aboutRange[0]);
+        const exit = current.key === "about-title" ? mix : 0;
+        storyWeight =
+          smoothstep01((local - storyStart) / (chapterSpan * handoff)) *
+          (1 - exit);
+        if (storyWeight > 0) sculpture = sculptures.story(local, exit, time);
+      }
+      if (current.key === "contact") {
+        sculpture = sculptures.contact(
+          frame.contact,
+          Math.min(delta, 0.05),
+          time,
+          pointerCurrent.x,
+          pointerCurrent.y,
+          reducedMotion,
+          (progress - current.range[0]) / (current.range[1] - current.range[0]),
+        );
+      } else sculptures.reset();
+    }
+    const scale = positionCloud(frame, blend, from, to, storyWeight);
     const projectWeight = getProjectCardPhaseWeight(current.key, next.key, mix);
     cloud.material.size =
       phase.cloud.pointSize *
@@ -172,6 +233,7 @@ export function createParticleScene(
         ? lerp(1, appearance.darkProjectOpacityMultiplier, projectWeight)
         : 1);
 
+    if (storyPhase && !sculptures) cloud.material.opacity = 0;
     const obstacleFrame = resolveParticleObstacleFrame({
       obstacleFlow: phase.cloud.obstacleFlow * interaction.cardFlowStrength,
       obstacleSnapshots: frame.obstacles,
@@ -196,7 +258,8 @@ export function createParticleScene(
       cloud,
       viewportWidth: width,
       viewportHeight: height,
-      hoverStrengthScale: interaction.pointerFlowStrength,
+      hoverStrengthScale:
+        interaction.pointerFlowStrength * (1 + storyWeight * 3),
       rippleStrengthScale: interaction.pressureRippleStrength,
       delta,
       resources: pointer.resources,
@@ -222,6 +285,7 @@ export function createParticleScene(
       obstacleFrame.unsettled;
     const profile = reducedMotion ? quality.reducedMotion : quality.standard;
     const moving = runtime.update({
+      sculpture,
       currentTargetId: from,
       nextTargetId: to,
       blend,
@@ -238,6 +302,6 @@ export function createParticleScene(
       inputsChanging:
         inputsChanging || (progressChanged && obstacleFrame.fields.length > 0),
     });
-    return inputsChanging || moving;
+    return inputsChanging || moving || (!!sculpture && !reducedMotion);
   };
 }

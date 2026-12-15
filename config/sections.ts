@@ -91,10 +91,10 @@ export const sectionsBeforeProjects = [
     layout: "content",
     render: { type: "content", contentId: "about-me" },
     ariaLabel: "About Me",
-    snapLocalProgress: 0.3,
+    snapLocalProgress: 0.08,
     sceneBeats: [
-      sceneBeat("about-transform", "about-transform", 44),
-      sceneBeat("about-title", "about-title", 112),
+      sceneBeat("about-transform", "about-transform", 8),
+      sceneBeat("about-title", "about-title", 92),
     ],
   },
   {

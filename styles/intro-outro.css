@@ -160,8 +160,6 @@
   width: auto;
   min-width: 0;
   pointer-events: auto;
-  animation: outro-label-hover 1.55s ease-in-out infinite alternate;
-  animation-play-state: inherit;
   will-change: transform;
 }
 
@@ -212,24 +210,36 @@
   }
 }
 
-.outro-contact-overlay__item:nth-child(2) {
-  animation-delay: 0.22s;
+.outro-contact-label[data-sculpture] {
+  color: var(--outro-label-hover);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 0.065em;
 }
-
-.outro-contact-overlay__item:nth-child(3) {
-  animation-delay: 0.44s;
+.portrait-cycle {
+  display: none;
 }
-
-.outro-contact-overlay__item:nth-child(4) {
-  animation-delay: 0.66s;
-}
-
-@keyframes outro-label-hover {
-  0% {
-    transform: translateY(0.08rem);
+@media (any-pointer: coarse) {
+  .portrait-cycle {
+    display: flex;
+    position: fixed;
+    top: 5%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(84vw, 76vh);
+    height: calc(var(--outro-head-bottom, 77vh) - 5vh);
+    justify-content: center;
+    align-items: flex-end;
+    padding: 0;
+    background: none;
+    border: none;
+    pointer-events: auto;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 0.84rem;
+    touch-action: pan-y pinch-zoom;
   }
-
-  100% {
-    transform: translateY(-0.34rem);
+  .portrait-cycle span {
+    transform: translateY(0.35rem);
   }
 }

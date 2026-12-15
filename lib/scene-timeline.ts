@@ -118,7 +118,7 @@ export function getTimelineProgressPoint(
   );
 }
 
-export function createCompactScenePhases(phases: ScenePhase[]): ScenePhase[] {
+export function createStoryScenePhases(phases: ScenePhase[]): ScenePhase[] {
   const aboutIndex = phases.findIndex((phase) => phase.key === "about-title");
   const aboutEntry = phases[aboutIndex - 1];
   const aboutTitle = phases[aboutIndex];
@@ -135,7 +135,7 @@ export function createCompactScenePhases(phases: ScenePhase[]): ScenePhase[] {
 
   const morphStart = getRangePoint(
     [aboutEntry.range[0], aboutTitle.range[1]],
-    contentSectionsById["about-me"].exit[1],
+    contentSectionsById["about-me"].exit,
   );
   // Use the opening Projects beat for the morph as well. Waiting for the
   // copy to clear must not compress the rearrangement into About's last beat.

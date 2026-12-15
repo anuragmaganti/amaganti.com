@@ -13,18 +13,12 @@ type ContentLinkSegment = {
 export type ContentParagraph = {
   id: string;
   segments: readonly (ContentTextSegment | ContentLinkSegment)[];
-  reveal: {
-    enter: readonly [number, number];
-    from: "left" | "right" | "bottom";
-    exitTo: "left" | "right";
-  };
 };
 
 export type ContentSectionEntry = {
   id: string;
   title: string;
-  layout: "top-overlay";
-  exit: readonly [number, number];
+  exit: number;
   paragraphs: readonly ContentParagraph[];
 };
 
@@ -32,8 +26,7 @@ const contentSections = [
   {
     id: "about-me",
     title: "About Me",
-    layout: "top-overlay",
-    exit: [0.58, 0.82],
+    exit: 0.82,
     paragraphs: [
       {
         id: "systems",
@@ -43,7 +36,6 @@ const contentSections = [
             text: "I fell in love with interconnected systems as a researcher in cell biology and cancer, where I saw delicate molecular interactions ripple outward and shape the behavior of cellular systems.",
           },
         ],
-        reveal: { enter: [-0.22, -0.12], from: "left", exitTo: "right" },
       },
       {
         id: "software",
@@ -63,17 +55,24 @@ const contentSections = [
             text: ", a software startup in digital asset markets.",
           },
         ],
-        reveal: { enter: [-0.17, -0.07], from: "right", exitTo: "left" },
       },
       {
         id: "curiosity",
         segments: [
           {
             type: "text",
-            text: "Today I build full-stack applications at EOG Resources, where I’m learning the oil and gas business firsthand. I’m especially interested in how our energy systems will deliver the power AI needs as demand for compute grows.",
+            text: "Today I build full-stack applications at EOG Resources, where I’m learning the oil and gas business firsthand.",
           },
         ],
-        reveal: { enter: [-0.12, -0.02], from: "left", exitTo: "right" },
+      },
+      {
+        id: "compute",
+        segments: [
+          {
+            type: "text",
+            text: "I’m especially interested in how our energy systems will deliver the power AI needs as demand for compute grows.",
+          },
+        ],
       },
     ],
   },
@@ -90,3 +89,9 @@ export const contentSectionsById = contentSections.reduce<
   },
   {} as Record<ContentSectionId, ContentSectionEntry>,
 );
+
+export const storyStart = 0.1;
+export const chapterSpan =
+  (contentSectionsById["about-me"].exit - storyStart) /
+  contentSectionsById["about-me"].paragraphs.length;
+export const handoff = 0.45;

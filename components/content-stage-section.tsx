@@ -1,9 +1,9 @@
 "use client";
 
 import type { MotionValue } from "motion";
-import { useMotionTemplate, useMotionValue, useTransform } from "motion/react";
+import { useTransform } from "motion/react";
 import * as motion from "motion/react-m";
-import { useEffect, useRef } from "react";
+import { chapterSpan, storyStart, handoff } from "@/config/content-sections";
 
 import {
   PortfolioSectionFrame,
@@ -47,123 +47,58 @@ function ContentStageOverlay({
   sectionRange: [number, number];
   progress: MotionValue<number>;
 }) {
-  const shellRef = useRef<HTMLDivElement>(null);
-  const copyRef = useRef<HTMLDivElement>(null);
-  const overflow = useMotionValue(0);
-  const copyY = useTransform(() => {
-    const localProgress =
-      (progress.get() - sectionRange[0]) / (sectionRange[1] - sectionRange[0]);
-    // Finish scrolling before the paragraph exit animation starts at 0.58.
-    return -overflow.get() * Math.max(0, Math.min(1, localProgress / 0.5));
-  });
-
-  useEffect(() => {
-    const shell = shellRef.current;
-    const copy = copyRef.current;
-    const section = shell?.closest<HTMLElement>("[data-portfolio-section-id]");
-    if (!shell || !copy || !section) return;
-
-    let frameId = 0;
-    const measure = () => {
-      frameId = 0;
-      const styles = getComputedStyle(shell);
-      const available =
-        shell.clientHeight -
-        parseFloat(styles.paddingTop) -
-        parseFloat(styles.paddingBottom);
-      const travel =
-        styles.display === "flex"
-          ? Math.max(0, copy.scrollHeight - available)
-          : 0;
-      overflow.set(travel);
-      section.style.setProperty("--content-overflow", `${travel}px`);
-    };
-    const schedule = () => {
-      if (!frameId) frameId = requestAnimationFrame(measure);
-    };
-    const observer = new ResizeObserver(schedule);
-    observer.observe(shell);
-    observer.observe(copy);
-    window.addEventListener("resize", schedule, { passive: true });
-    schedule();
-    return () => {
-      cancelAnimationFrame(frameId);
-      observer.disconnect();
-      window.removeEventListener("resize", schedule);
-      section.style.removeProperty("--content-overflow");
-    };
-  }, [overflow]);
-
-  if (content.paragraphs.length === 0) {
-    return null;
-  }
-
   return (
-    <div
-      className={`content-stage-overlay content-stage-overlay--${content.layout}`}
-      data-content-stage={content.id}
-    >
-      <div className="content-stage-overlay__shell" ref={shellRef}>
-        <div className="content-stage-overlay__window">
-          <motion.div
-            className="content-stage-overlay__copy"
-            ref={copyRef}
-            style={{ y: copyY }}
-          >
-            {content.paragraphs.map((paragraph) => (
-              <ContentStageParagraph
-                key={paragraph.id}
-                paragraph={paragraph}
-                progress={progress}
-                sectionRange={sectionRange}
-                exit={content.exit}
-              />
-            ))}
-          </motion.div>
-        </div>
+    <div className="content-stage-overlay" data-content-stage={content.id}>
+      <div className="content-stage-overlay__copy">
+        {content.paragraphs.map((paragraph, index) => (
+          <ContentStageParagraph
+            key={paragraph.id}
+            paragraph={paragraph}
+            progress={progress}
+            sectionRange={sectionRange}
+            index={index}
+            last={index === content.paragraphs.length - 1}
+          />
+        ))}
       </div>
     </div>
   );
 }
-
 function ContentStageParagraph({
   paragraph,
   progress,
   sectionRange,
-  exit,
+  index,
+  last,
 }: {
   paragraph: ContentParagraph;
   progress: MotionValue<number>;
   sectionRange: [number, number];
-  exit: readonly [number, number];
+  index: number;
+  last: boolean;
 }) {
   const toGlobalProgress = (localProgress: number) =>
     sectionRange[0] + (sectionRange[1] - sectionRange[0]) * localProgress;
+
+  const start = storyStart + index * chapterSpan;
+  const end = start + chapterSpan;
+  const half = (chapterSpan * handoff) / 2;
   const motionTimeline = [
-    toGlobalProgress(paragraph.reveal.enter[0]),
-    toGlobalProgress(paragraph.reveal.enter[1]),
-    toGlobalProgress(exit[0]),
-    toGlobalProgress(exit[1]),
-  ];
-  const fromX =
-    paragraph.reveal.from === "left"
-      ? -160
-      : paragraph.reveal.from === "right"
-        ? 160
-        : 0;
-  const fromY = paragraph.reveal.from === "bottom" ? 80 : 0;
-  const exitX = paragraph.reveal.exitTo === "left" ? -60 : 60;
+    start + half,
+    start + 2 * half,
+    last ? end - half : end,
+    last ? end : end + half,
+  ].map(toGlobalProgress);
   const opacity = useTransform(progress, motionTimeline, [0, 1, 1, 0]);
   const pointerEvents = useTransform(opacity, (value) =>
     value > 0.5 ? "auto" : "none",
   );
-  const x = useTransform(progress, motionTimeline, [fromX, 0, 0, exitX]);
-  const y = useTransform(progress, motionTimeline, [fromY, 0, 0, -12]);
-  const blur = useTransform(progress, motionTimeline, [8, 0, 0, 5]);
-  const filter = useMotionTemplate`blur(${blur}px)`;
-
+  const visibility = useTransform(opacity, (value) =>
+    value > 0.001 ? "visible" : "hidden",
+  );
+  const y = useTransform(progress, motionTimeline, [36, 0, 0, -32]);
   return (
-    <motion.p style={{ opacity, x, y, filter, pointerEvents }}>
+    <motion.p style={{ opacity, visibility, y, pointerEvents }}>
       {renderContentSegments(paragraph, pointerEvents)}
     </motion.p>
   );

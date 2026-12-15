@@ -8,6 +8,7 @@ export type ParticleTextureSet = {
   size: number;
   seeds: THREE.DataTexture;
   neighbors: THREE.DataTexture;
+  upload: (points: Float32Array) => THREE.DataTexture;
   targets: Record<PointCloudTargetId, THREE.DataTexture>;
   dispose: () => void;
 };
@@ -57,12 +58,25 @@ export function createParticleTextureSet({
     }),
   ) as Record<PointCloudTargetId, THREE.DataTexture>;
 
+  let sculpture: THREE.DataTexture | undefined;
   return {
+    upload(points) {
+      sculpture ??= createFloatTexture(new Float32Array(size * size * 4), size);
+      const data = sculpture.image.data as Float32Array;
+      for (let i = 0, k = 0; i < points.length; i += 3, k += 4) {
+        data[k] = points[i];
+        data[k + 1] = points[i + 1];
+        data[k + 2] = points[i + 2];
+      }
+      sculpture.needsUpdate = true;
+      return sculpture;
+    },
     size,
     seeds: seedTexture,
     neighbors,
     targets,
     dispose() {
+      sculpture?.dispose();
       seedTexture.dispose();
       neighbors.dispose();
       Object.values(targets).forEach((texture) => texture.dispose());

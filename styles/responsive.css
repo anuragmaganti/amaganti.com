@@ -48,48 +48,15 @@
     white-space: nowrap;
   }
 
-  .content-stage-overlay--top-overlay .content-stage-overlay__shell {
-    width: min(100%, 34rem);
-    height: 100svh;
-    padding: clamp(7rem, 24svh, 13rem) max(1.25rem, env(safe-area-inset-right))
-      calc(5.5rem + env(safe-area-inset-bottom))
-      max(1.25rem, env(safe-area-inset-left));
-    display: flex;
-    flex-direction: column;
-  }
-
-  .content-stage-overlay__window {
-    overflow: clip;
-    min-height: 0;
-  }
-
-  .content-stage-overlay__copy {
-    gap: 1.35rem;
-  }
-
-  .content-stage-overlay__copy p {
-    font-size: 1rem;
-    line-height: 1.55;
-  }
-
-  .content-stage-overlay--top-overlay .content-stage-overlay__copy {
-    width: min(100%, 32rem);
-  }
-
   .scroll-section,
   .scroll-section--intro,
   .scroll-section--transform,
-  .scroll-section--content,
   .scroll-section--project {
     min-height: 126svh;
   }
 
   .scroll-section--transform {
     min-height: 200svh;
-  }
-
-  .scroll-section--content {
-    min-height: calc(136svh + var(--content-overflow, 0px) * 2);
   }
 
   .scroll-section--project {
@@ -167,21 +134,9 @@
     min-height: 100svh;
   }
 
-  .scroll-section--content {
-    min-height: calc(126svh + var(--content-overflow, 0px) * 2);
-  }
-
   .section-sticky--content {
     padding-top: 0.8rem;
     padding-bottom: 1.2rem;
-  }
-
-  .content-stage-overlay--top-overlay .content-stage-overlay__shell {
-    width: min(100%, 22rem);
-  }
-
-  .content-stage-overlay--top-overlay .content-stage-overlay__copy {
-    width: min(100%, 22rem);
   }
 
   .outro-contact-overlay {
@@ -271,21 +226,6 @@
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
-  .content-stage-overlay--top-overlay .content-stage-overlay__shell {
-    width: min(100%, 40rem);
-    padding-top: 23svh;
-    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
-  }
-
-  .content-stage-overlay--top-overlay .content-stage-overlay__copy {
-    width: 100%;
-    gap: 1rem;
-  }
-
-  .content-stage-overlay__copy p {
-    line-height: 1.4;
-  }
-
   .section-sticky--intro {
     top: max(1rem, env(safe-area-inset-top));
     min-height: 100svh;

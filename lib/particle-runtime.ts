@@ -10,6 +10,7 @@ export type ParticleModel = {
 };
 
 export type ParticleFrame = {
+  sculpture?: Float32Array | null;
   currentTargetId: PointCloudTargetId;
   nextTargetId: PointCloudTargetId;
   blend: number;

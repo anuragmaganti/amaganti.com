@@ -54,8 +54,8 @@ export function createCpuParticleRuntime(
     cloud: new THREE.Points(geometry, material),
     update(frame) {
       const { obstacleFrame, pointerFrame, delta } = frame;
-      const from = morphTargets[frame.currentTargetId];
-      const to = morphTargets[frame.nextTargetId];
+      const from = frame.sculpture ?? morphTargets[frame.currentTargetId];
+      const to = frame.sculpture ?? morphTargets[frame.nextTargetId];
       const updateObstacles =
         obstaclesMoving ||
         obstacleFrame.fields.length > 0 ||
@@ -65,6 +65,24 @@ export function createCpuParticleRuntime(
         pointerFrame.hoverActive ||
         pointerFrame.ripples.length > 0 ||
         pointerFrame.unsettled;
+      // The sculpture already includes the complete pose and its own drift.
+      // Avoid a second interpolation pass when no external forces are active.
+      if (frame.sculpture && !updateObstacles && !updatePointer) {
+        if (stride === 1) positions.set(frame.sculpture);
+        else {
+          for (
+            let i = 0, j = 0;
+            i < positions.length;
+            i += 3, j += 3 * stride
+          ) {
+            positions[i] = frame.sculpture[j];
+            positions[i + 1] = frame.sculpture[j + 1];
+            positions[i + 2] = frame.sculpture[j + 2];
+          }
+        }
+        attribute.needsUpdate = true;
+        return false;
+      }
       if (updateObstacles) {
         prepareCpuObstacleFrame(
           obstacles,

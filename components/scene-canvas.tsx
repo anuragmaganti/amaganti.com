@@ -35,12 +35,12 @@ import {
 import { registerSceneFrameTask } from "@/lib/scene-frame-scheduler";
 import { createResolutionController } from "@/lib/scene-resolution";
 import {
-  createCompactScenePhases,
+  createStoryScenePhases,
   createSampledScene,
   sampleSceneProgress,
 } from "@/lib/scene-timeline";
+import type { ContactId, createSculptures } from "@/lib/sculptures/motion";
 import type { SceneTimeline } from "@/lib/scene-types";
-import { isCompactScene } from "@/lib/viewport-cloud-layout";
 
 type SceneCanvasProps = {
   positions: Float32Array | null;
@@ -106,14 +106,52 @@ function PointCloud({
       process.env.NODE_ENV === "production" ? null : createSceneDiagnostics(),
     [],
   );
+  const sculptures = useRef<ReturnType<typeof createSculptures> | null>(null);
+  // Prepare one nearby shape at a time. Skip work entirely during the
+  // project-card simulation, even when a visitor jumps past the story.
+  useEffect(() => {
+    let warmRegion: "story" | "contact" | null = null;
+    let timer = 0;
+    function schedule() {
+      timer = 0;
+      if (warmRegion && sculptures.current?.warm(warmRegion === "contact")) {
+        timer = window.setTimeout(schedule, 100);
+      }
+    }
+    const update = (value: number) => {
+      const region =
+        value < timeline.sectionRanges["projects-stage"][0]
+          ? "story"
+          : value >= timeline.sectionRanges["media-shelves-stage"][0]
+            ? "contact"
+            : null;
+      if (region === warmRegion) return;
+      warmRegion = region;
+      clearTimeout(timer);
+      if (region) timer = window.setTimeout(schedule, 120);
+    };
+    const off = progress.on("change", update);
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, [progress, timeline]);
+  const contact = useRef<ContactId | null>(null);
+  useEffect(() => {
+    const select = (event: Event) => {
+      contact.current = (event as CustomEvent<ContactId | null>).detail;
+      invalidate();
+    };
+    window.addEventListener("portfolio-contact", select);
+    return () => window.removeEventListener("portfolio-contact", select);
+  }, [invalidate]);
   const advance = useRef<ReturnType<typeof createParticleScene> | null>(null);
   const sample = useMemo(() => {
     const { phases } = timeline;
-    const compact = createCompactScenePhases(phases);
+    const story = createStoryScenePhases(phases);
     const current = createSampledScene(phases);
     const index = { current: 0 };
-    return (value: number, small: boolean) =>
-      sampleSceneProgress(value, small ? compact : phases, index, current);
+    return (value: number) => sampleSceneProgress(value, story, index, current);
   }, [timeline]);
 
   usePointerParticleEvents({ ...pointer, reducedMotion, invalidate });
@@ -141,6 +179,25 @@ function PointCloud({
       gpu ?? createCpuParticleRuntime(model, { canvas2d, touchPrimary });
     const canvas = renderer.domElement;
     advance.current = createParticleScene(runtime, model, pointer);
+    let disposed = false;
+    // Begin loading on the first scroll, while the scan is still on screen.
+    // A restored scroll position needs the same assets immediately.
+    const load = () => {
+      window.removeEventListener("scroll", load);
+      void import("@/lib/sculptures/motion")
+        .then(({ createSculptures }) => {
+          if (disposed) return;
+          const shapes = createSculptures(model);
+          sculptures.current = shapes;
+
+          invalidate();
+        })
+        .catch((error) => {
+          if (!disposed) console.warn("Sculptures unavailable", error);
+        });
+    };
+    if (window.scrollY > 0 || progress.get() > 0) load();
+    else window.addEventListener("scroll", load, { passive: true });
     scene.add(runtime.cloud);
     canvas.setAttribute("data-particle-backend", runtime.backend);
     canvas.setAttribute(
@@ -149,6 +206,10 @@ function PointCloud({
     );
     invalidate();
     return () => {
+      window.removeEventListener("scroll", load);
+      disposed = true;
+
+      sculptures.current = null;
       advance.current = null;
       canvas.removeAttribute("data-particle-backend");
       canvas.removeAttribute("data-particle-count");
@@ -157,6 +218,7 @@ function PointCloud({
     };
   }, [
     basePositions,
+    progress,
     invalidate,
     pointer,
     reducedMotion,
@@ -204,7 +266,10 @@ function PointCloud({
       progress: value,
       dark,
       reducedMotion,
-      phase: sample(value, isCompactScene(width, height)),
+      phase: sample(value),
+      sculptures: sculptures.current,
+      contact: contact.current,
+      aboutRange: timeline.sectionRanges["about-stage"],
       intro: intro.current,
       outro: outro.current,
       obstacles: getParticleObstacleSnapshot(),

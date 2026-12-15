@@ -13,7 +13,7 @@ import {
   resolveScenePixelRatio,
 } from "@/lib/scene-resolution";
 import {
-  createCompactScenePhases,
+  createStoryScenePhases,
   createSampledScene,
   createSceneTimeline,
   createSceneTimelineFromSections,
@@ -26,18 +26,17 @@ import {
 } from "@/lib/viewport-cloud-layout";
 
 test.describe("scene engine contract", () => {
-  test("gives the compact About morph room after reading and joins Projects continuously", () => {
+  test("gives the About morph room after reading and joins Projects continuously", () => {
     const timeline = createSceneTimeline();
     const originalRanges = timeline.phases.map((phase) => [...phase.range]);
-    const phases = createCompactScenePhases(timeline.phases);
-    const originalAbout = timeline.phases.find(
-      (phase) => phase.key === "about-title",
-    )!;
+    const phases = createStoryScenePhases(timeline.phases);
     const reading = phases.find((phase) => phase.key === "about-reading")!;
     const morph = phases.find((phase) => phase.key === "about-title")!;
     const projects = phases.find((phase) => phase.key === "projects-hero")!;
-    const previousCompressedDuration =
-      (originalAbout.range[1] - originalAbout.range[0]) * 0.25;
+    // Compare against the original compact morph (the last quarter of
+    // the 112/156 title beat), independent of the new chapter lengths.
+    const [start, end] = timeline.sectionRanges["about-stage"];
+    const previousCompressedDuration = (end - start) * (112 / 156) * 0.25;
 
     expect(reading.range[1]).toBe(
       getTimelineProgressPoint(timeline, "about-stage", 0.82),

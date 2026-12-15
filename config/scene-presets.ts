@@ -91,7 +91,7 @@ const aboutTitlePreset = createScenePreset(
   {
     shape: "text",
     textTargetId: "about-me",
-    position: [0, 0.72, 0],
+    position: [0, 0.14, 0],
     rotation: [0, 0.03, 0],
     scale: ABOUT_TEXT_COMPOSITION_SCALE,
     pointSize: 0.017 * ABOUT_TEXT_COMPOSITION_SCALE,
@@ -202,7 +202,7 @@ const staticPresets: Record<StaticScenePresetId, ScenePreset> = {
   "about-transform": extendScenePreset(aboutTitlePreset, {
     camera: { position: [0, 0.12, 4.5], fov: 30 },
     cloud: {
-      position: [0, 0.96, 0],
+      position: [0, 0.14, 0],
       rotation: [0.01, 0.04, 0],
       scale: 1.02 * ABOUT_TEXT_COMPOSITION_SCALE,
       pointSize: 0.0158 * ABOUT_TEXT_COMPOSITION_SCALE,

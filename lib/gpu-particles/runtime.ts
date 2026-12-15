@@ -251,10 +251,13 @@ function updateFrameUniforms(
   frame: ParticleFrame,
   selectedObstacles: ParticleObstacleRuntime[],
 ) {
+  const pose = frame.sculpture ? textureSet.upload(frame.sculpture) : null;
   uniforms.uShapeFrom.value =
-    textureSet.targets[frame.currentTargetId] ?? textureSet.targets.face;
+    pose ??
+    textureSet.targets[frame.currentTargetId] ??
+    textureSet.targets.face;
   uniforms.uShapeTo.value =
-    textureSet.targets[frame.nextTargetId] ?? textureSet.targets.face;
+    pose ?? textureSet.targets[frame.nextTargetId] ?? textureSet.targets.face;
   uniforms.uBlend.value = frame.blend;
   uniforms.uNoiseAmount.value = frame.noise;
   uniforms.uIntensity.value = frame.intensity;

@@ -15,7 +15,15 @@ At build time, a [static route](../app/models/face-points.bin/route.ts) selects 
 3. [The sampler](../lib/scene-timeline.ts) finds the two scene phases around the current scroll position. It reuses its output object and searches from the previous phase in either direction. The phase weights divide a section's range, so moving through the timeline never depends on a particular scroll speed.
 4. [The particle scene](../lib/particle-scene.ts) applies the camera pose, fits the cloud around the measured intro or contact text, and projects inputs into the resulting 3D coordinate system. Both [GPU](../lib/gpu-particles/runtime.ts) and [CPU](../lib/cpu-particles/runtime.ts) implementations consume the [same frame data](../lib/particle-runtime.ts).
 
-## Contact on a narrow screen
+## About and Contact
+
+The [story timeline](../lib/scene-timeline.ts) holds the About heading, then shares a reading interval with the [four paragraphs](../config/content-sections.ts). Each paragraph enters during the second half of its sculpture's transition. The last one clears before the processor moves to the center and becomes Projects. The [scene](../lib/particle-scene.ts) fits the sculpture beside the text on landscape screens and above it on portrait screens.
+
+The first scroll loads the [sculpture module](../lib/sculptures/motion.ts). Each [surface](../lib/sculptures/geometry.ts) assigns a fixed share of points to each part, even as the part moves. A spatial sort pairs nearby points across shapes. The Projects transition preserves even and odd indices separately because the touch CPU renderer samples every second point. The GPU reuses a single floating-point texture for animated poses. The CPU and Canvas fallbacks read the same coordinates directly.
+
+The [contact controls](../components/outro-section.tsx) select a target on hover, keyboard focus or a tap on the portrait. Each change captures the current particle coordinates and velocity so an interrupted morph can turn toward the new target. The layout still measures the original portrait to keep the links in place. Reduced motion freezes the sculptures and switches contact poses immediately.
+
+## Project cards on a narrow screen
 
 The three cards have independent bodies. [Layout](../features/floating-projects/layout.ts) reserves enough room for their tilt before a drag begins. If the stack cannot fit, the section grows with the page.
 

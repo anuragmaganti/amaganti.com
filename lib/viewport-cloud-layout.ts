@@ -121,14 +121,6 @@ type LayoutInput = {
   resources: CloudLayoutResources;
 };
 
-function isAbout(key: string) {
-  return (
-    key === "about-transform" ||
-    key === "about-reading" ||
-    key === "about-title"
-  );
-}
-
 export function applyViewportCloudLayout(input: LayoutInput) {
   const {
     cloud,
@@ -217,16 +209,6 @@ export function applyViewportCloudLayout(input: LayoutInput) {
       outroPhaseWeight,
       "preserve",
     );
-  }
-  if (compactViewport) {
-    const aboutWeight = lerp(
-      isAbout(phaseState.current.key) ? 1 : 0,
-      isAbout(phaseState.next.key) ? 1 : 0,
-      blend,
-    );
-    // Reserve the top of short screens for the particle heading while the
-    // reading window below it advances through all three paragraphs.
-    targetCenter.y = lerp(targetCenter.y, 0.76, aboutWeight);
   }
 
   if (introPhaseWeight > 0.001 || outroPhaseWeight > 0.001) measureCloud(input);
