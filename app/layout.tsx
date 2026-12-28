@@ -32,7 +32,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: siteConfig.title,
+  title: siteConfig.tabTitle,
   description: siteConfig.description,
   metadataBase: new URL(siteConfig.url),
   alternates: {

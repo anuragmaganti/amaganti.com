@@ -2,6 +2,7 @@ type SiteConfig = {
   name: string;
   shortName: string;
   title: string;
+  tabTitle: string;
   description: string;
   url: string;
   email: string;
@@ -17,6 +18,7 @@ export const siteConfig = {
   name: "Anurag Maganti",
   shortName: "Anurag",
   title: "amaganti.com",
+  tabTitle: "Hi, im Anurag",
   description: "Anurag Maganti's personal website",
   url: "https://amaganti.com",
   email: "amaganti.dev@gmail.com",
