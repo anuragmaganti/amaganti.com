@@ -28,6 +28,18 @@ export const siteConfig = {
   },
 } as const satisfies SiteConfig;
 
+export const hiddenTabTitles = [
+  "🥺 come back",
+  "💔 was it my tech stack?",
+  "come back i have lore",
+  "😭 i wrote shaders for my nose",
+  "my LinkedIn can’t do this",
+  "the oil rig makes sense later",
+  "drag the projects btw",
+  "ur my favorite unique visitor",
+  "ur cookies r mine",
+] as const;
+
 type IntroContent = {
   greeting: string;
   name: string;

@@ -2,7 +2,7 @@
 
 | File                                       | What it controls                                                     |
 | ------------------------------------------ | -------------------------------------------------------------------- |
-| [site.ts](site.ts)                         | Metadata, intro text, contact links, and social preview              |
+| [site.ts](site.ts)                         | Metadata, hidden tab titles, intro text, links, and social preview   |
 | [content-sections.ts](content-sections.ts) | About paragraphs, inline links, and reveal timing                    |
 | [projects.ts](projects.ts)                 | Project copy, links, artwork, order, card layout, and particle field |
 | [skills.ts](skills.ts)                     | Primary skills and the curved technology track                       |
