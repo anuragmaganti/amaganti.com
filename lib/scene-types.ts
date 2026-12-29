@@ -51,5 +51,6 @@ export type SceneTimeline = {
 export type SampledScene = ScenePreset & {
   current: ScenePhase;
   next: ScenePhase;
+  linearMix: number;
   mix: number;
 };

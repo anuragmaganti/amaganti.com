@@ -159,7 +159,7 @@ export function createGpuParticleRuntime(
 }
 
 function createParticleUniforms(textureSet: ParticleTextureSet) {
-  const fallbackTarget = textureSet.targets.face;
+  const fallbackTarget = textureSet.seeds;
 
   const simulation = {
     uNeighbors: new THREE.Uniform(textureSet.neighbors),
@@ -168,6 +168,8 @@ function createParticleUniforms(textureSet: ParticleTextureSet) {
     uShapeFrom: new THREE.Uniform<THREE.Texture>(fallbackTarget),
     uShapeTo: new THREE.Uniform<THREE.Texture>(fallbackTarget),
     uBlend: new THREE.Uniform(0),
+    uMorph: new THREE.Uniform(new THREE.Vector4(0, 0, 0, 0)),
+    uSweep: new THREE.Uniform(new THREE.Vector4()),
     uNoiseAmount: new THREE.Uniform(0),
     uIntensity: new THREE.Uniform(1),
     uPulse: new THREE.Uniform(0),
@@ -217,6 +219,8 @@ function createParticleUniforms(textureSet: ParticleTextureSet) {
     uShapeFrom: simulation.uShapeFrom,
     uShapeTo: simulation.uShapeTo,
     uBlend: simulation.uBlend,
+    uMorph: simulation.uMorph,
+    uSweep: simulation.uSweep,
     uNoiseAmount: simulation.uNoiseAmount,
     uIntensity: simulation.uIntensity,
     uPulse: simulation.uPulse,
@@ -251,14 +255,18 @@ function updateFrameUniforms(
   frame: ParticleFrame,
   selectedObstacles: ParticleObstacleRuntime[],
 ) {
-  const pose = frame.sculpture ? textureSet.upload(frame.sculpture) : null;
-  uniforms.uShapeFrom.value =
-    pose ??
-    textureSet.targets[frame.currentTargetId] ??
-    textureSet.targets.face;
+  const from = textureSet.textureFor(frame.from, 0);
+  uniforms.uShapeFrom.value = from;
   uniforms.uShapeTo.value =
-    pose ?? textureSet.targets[frame.nextTargetId] ?? textureSet.targets.face;
+    frame.from === frame.to ? from : textureSet.textureFor(frame.to, 1);
   uniforms.uBlend.value = frame.blend;
+  if (frame.flow) {
+    const { turn, gather, direction, stagger, sweep } = frame.flow;
+    uniforms.uMorph.value.set(turn, gather, direction, stagger);
+    uniforms.uSweep.value.fromArray(sweep);
+  } else {
+    uniforms.uMorph.value.w = 0;
+  }
   uniforms.uNoiseAmount.value = frame.noise;
   uniforms.uIntensity.value = frame.intensity;
   uniforms.uPulse.value = frame.pulse;

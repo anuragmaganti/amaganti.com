@@ -3,6 +3,7 @@ import {
   type PointCloudTextTargetId,
 } from "@/config/visual";
 import { clamp } from "@/lib/math";
+import { createParticleOffsets } from "@/lib/particle-order";
 import {
   projectFieldColumns,
   PROJECT_DEPTH_BANDS,
@@ -77,9 +78,9 @@ export function createMorphTargets(
     settle,
   };
 
-  for (const textTarget of options.textTargets) {
+  for (const [index, textTarget] of options.textTargets.entries()) {
     targets[textTarget.id] = createTextMorphTarget(
-      pointCount,
+      createParticleOffsets(pointCount, -1 - index),
       textTarget,
       haloDensityMultiplier,
       settle,
@@ -152,7 +153,7 @@ function pseudoRandom(index: number, seed: number) {
 }
 
 function createTextMorphTarget(
-  pointCount: number,
+  offsets: Uint32Array,
   target: PointCloudTextTarget,
   haloDensityMultiplier: number,
   fallback: Float32Array,
@@ -216,6 +217,7 @@ function createTextMorphTarget(
     return fallback.slice();
   }
 
+  const pointCount = offsets.length;
   const minimumFillCount = Math.round(pointCount * target.fillDensity);
   const maxHaloCount = Math.max(0, pointCount - minimumFillCount);
   const haloCount =
@@ -229,7 +231,7 @@ function createTextMorphTarget(
   const positions = new Float32Array(pointCount * 3);
 
   for (let index = 0; index < fillCount; index += 1) {
-    const offset = index * 3;
+    const offset = offsets[index];
     const pairIndex =
       pickDistributedIndex(fillPixels.length / 2, index, fillCount, 0.17) * 2;
     const x = fillPixels[pairIndex];
@@ -246,7 +248,7 @@ function createTextMorphTarget(
   }
 
   for (let index = fillCount; index < pointCount; index += 1) {
-    const offset = index * 3;
+    const offset = offsets[index];
     const haloIndex = index - fillCount;
     const pairIndex =
       pickDistributedIndex(edgePixels.length / 2, haloIndex, haloCount, 0.61) *

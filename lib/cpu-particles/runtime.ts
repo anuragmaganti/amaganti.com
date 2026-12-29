@@ -53,9 +53,7 @@ export function createCpuParticleRuntime(
     stride,
     cloud: new THREE.Points(geometry, material),
     update(frame) {
-      const { obstacleFrame, pointerFrame, delta } = frame;
-      const from = frame.sculpture ?? morphTargets[frame.currentTargetId];
-      const to = frame.sculpture ?? morphTargets[frame.nextTargetId];
+      const { obstacleFrame, pointerFrame, delta, from, to } = frame;
       const updateObstacles =
         obstaclesMoving ||
         obstacleFrame.fields.length > 0 ||
@@ -65,19 +63,18 @@ export function createCpuParticleRuntime(
         pointerFrame.hoverActive ||
         pointerFrame.ripples.length > 0 ||
         pointerFrame.unsettled;
-      // The sculpture already includes the complete pose and its own drift.
-      // Avoid a second interpolation pass when no external forces are active.
-      if (frame.sculpture && !updateObstacles && !updatePointer) {
-        if (stride === 1) positions.set(frame.sculpture);
+      // Copy a held pose directly when there are no external forces.
+      if (from === to && !updateObstacles && !updatePointer) {
+        if (stride === 1) positions.set(from);
         else {
           for (
             let i = 0, j = 0;
             i < positions.length;
             i += 3, j += 3 * stride
           ) {
-            positions[i] = frame.sculpture[j];
-            positions[i + 1] = frame.sculpture[j + 1];
-            positions[i + 2] = frame.sculpture[j + 2];
+            positions[i] = from[j];
+            positions[i + 1] = from[j + 1];
+            positions[i + 2] = from[j + 2];
           }
         }
         attribute.needsUpdate = true;
@@ -93,7 +90,7 @@ export function createCpuParticleRuntime(
       pointerMoving = obstaclesMoving = false;
       for (let index = 0; index < count; index++) {
         const source = index * stride;
-        sampleParticlePosition(particle, source, from, to, frame, seeds);
+        sampleParticlePosition(particle, source, frame, seeds);
         // Every point must advance, including after the first moving point.
         if (
           updatePointer &&

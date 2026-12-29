@@ -34,18 +34,49 @@ export const PARTICLE_OFFSET_SHADER = /* glsl */ `
   }
 `;
 
-export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
-  #define MAX_OBSTACLES ${MAX_GPU_PARTICLE_OBSTACLES}
-
-  uniform sampler2D uParticleSeeds;
-  uniform sampler2D uNeighbors;
-  uniform float uNeighborStiffness;
+// Draw and force evaluation must use the same position, including the
+// stagger and curve in sampleMorph. A precomputed sculpture bypasses both.
+const PARTICLE_MORPH = /* glsl */ `
   uniform sampler2D uShapeFrom;
   uniform sampler2D uShapeTo;
   uniform float uBlend;
+  uniform vec4 uMorph;
+  uniform vec4 uSweep;
   uniform float uNoiseAmount;
   uniform float uIntensity;
   uniform float uPulse;
+
+  vec3 authoredPosition(vec2 uv, vec4 seed, vec3 spread) {
+    vec3 a = texture2D(uShapeFrom, uv).xyz;
+    vec3 b = texture2D(uShapeTo, uv).xyz;
+    float drift = uNoiseAmount * seed.b * uIntensity * uPulse;
+    vec3 noiseOffset = spread * vec3(drift, drift * 0.8, drift * 1.15);
+    if (uMorph.w == 0.0) return mix(a, b, uBlend) + noiseOffset;
+
+    float delay = clamp(dot(uSweep, vec4(a.x, b.xy, spread.x)), -0.5, 0.5);
+    float t = smoothstep(0.0, 1.0, uBlend + uMorph.w * (uBlend - 0.5 - delay));
+    float weight = 4.0 * t * (1.0 - t);
+    vec3 p = mix(a, b, t);
+    vec2 d = b.xy - a.xy;
+    float turn = uMorph.x;
+    float gather = uMorph.y;
+    p.x += weight * (gather * (0.19 * p.x + 0.2 * spread.x) - turn * d.y);
+    float u = clamp(0.84 * p.x + 0.46 * (t - 0.5) + 0.16 * spread.y, -1.0, 1.0);
+    float falloff = 1.0 - u * u;
+    float crest = uMorph.z * (1.11 * u * falloff * falloff + 0.09);
+    p.y += weight * mix(turn * d.x, crest + 0.21 * spread.y - p.y, gather);
+    p.z += weight * turn * (1.1 * spread.y + 0.36 * d.x);
+    return p + noiseOffset;
+  }
+`;
+
+export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
+  #define MAX_OBSTACLES ${MAX_GPU_PARTICLE_OBSTACLES}
+
+  ${PARTICLE_MORPH}
+  uniform sampler2D uParticleSeeds;
+  uniform sampler2D uNeighbors;
+  uniform float uNeighborStiffness;
   uniform float uDelta;
   uniform float uMaxOffset;
 
@@ -72,22 +103,6 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
   float smoother(float value) {
     float clamped = clamp(value, 0.0, 1.0);
     return clamped * clamped * (3.0 - 2.0 * clamped);
-  }
-
-  vec3 authoredPosition(vec2 uv, vec4 seed) {
-    vec3 position = mix(
-      texture2D(uShapeFrom, uv).xyz,
-      texture2D(uShapeTo, uv).xyz,
-      uBlend
-    );
-    float drift = uNoiseAmount * seed.b * uIntensity * uPulse;
-    vec3 spread = vec3(
-      seed.r - 0.5,
-      seed.g - 0.5,
-      (seed.r + seed.g) * 0.5 - 0.5
-    );
-    position += spread * vec3(drift, drift * 0.8, drift * 1.15);
-    return position;
   }
 
   void addPlaneVector(
@@ -379,7 +394,7 @@ export const PARTICLE_VELOCITY_SHADER = /* glsl */ `
     );
     vec3 offset = texture2D(textureParticleOffset, uv).xyz;
     vec3 velocity = texture2D(textureParticleVelocity, uv).xyz;
-    vec3 particle = authoredPosition(uv, seed) + offset;
+    vec3 particle = authoredPosition(uv, seed, spread) + offset;
     vec3 target = vec3(0.0);
     float refillWeight = 0.0;
     float obstacleInfluence = 0.0;
@@ -448,12 +463,7 @@ export const PARTICLE_VERTEX_DECLARATIONS = /* glsl */ `
   attribute vec2 particleUv;
   uniform sampler2D uParticleOffset;
   uniform sampler2D uParticleSeeds;
-  uniform sampler2D uShapeFrom;
-  uniform sampler2D uShapeTo;
-  uniform float uBlend;
-  uniform float uNoiseAmount;
-  uniform float uIntensity;
-  uniform float uPulse;
+  ${PARTICLE_MORPH}
   uniform int uRippleCount;
   uniform vec3 uRipplePoints[RIPPLE_LIMIT];
   uniform vec3 uRippleData[RIPPLE_LIMIT];
@@ -535,17 +545,7 @@ export const PARTICLE_VERTEX_POSITION = /* glsl */ `
     gpuSeed.g - 0.5,
     (gpuSeed.r + gpuSeed.g) * 0.5 - 0.5
   );
-  vec3 transformed = mix(
-    texture2D(uShapeFrom, particleUv).xyz,
-    texture2D(uShapeTo, particleUv).xyz,
-    uBlend
-  );
-  float gpuDrift = uNoiseAmount * gpuSeed.b * uIntensity * uPulse;
-  transformed += gpuSpread * vec3(
-    gpuDrift,
-    gpuDrift * 0.8,
-    gpuDrift * 1.15
-  );
+  vec3 transformed = authoredPosition(particleUv, gpuSeed, gpuSpread);
   transformed += texture2D(uParticleOffset, particleUv).xyz;
   transformed = applyGpuPressureRipples(transformed, gpuSpread);
 `;

@@ -64,6 +64,7 @@ test.describe("scene engine contract", () => {
       );
       expect(scene.current.key).toBe("about-title");
       expect(scene.next.key).toBe("projects-hero");
+      expect(scene.linearMix).toBeCloseTo(fraction, 8);
       expect(scene.mix).toBeCloseTo(
         fraction * fraction * (3 - 2 * fraction),
         8,

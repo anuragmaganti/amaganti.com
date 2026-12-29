@@ -6,7 +6,7 @@ Next.js prerenders the page content. React Three Fiber mounts a single fixed can
 
 The HTML includes every section and preloads one [variable font](../app/fonts.ts) for the intro. React loads the [interactive portfolio](../app/page.tsx) separately. The [video poster](../components/project-media.tsx) and metadata load as the project approaches the viewport.
 
-At build time, a [static route](../app/models/face-points.bin/route.ts) selects the same 8,000 XYZ triplets the renderer uses from the full scan. The browser [fetches those points](../hooks/use-point-cloud-source.ts) while the renderer downloads. If the scan arrives late or fails, the canvas can still start with a generated face.
+At build time, a [static route](../app/models/face-points.bin/route.ts) selects 8,000 XYZ triplets from the full scan and interleaves the scan rows. The browser [fetches those points](../hooks/use-point-cloud-source.ts) while the renderer downloads. If the scan arrives late or fails, the canvas can still start with a generated face.
 
 ## How a project gets onto the screen
 
@@ -15,11 +15,19 @@ At build time, a [static route](../app/models/face-points.bin/route.ts) selects 
 3. [The sampler](../lib/scene-timeline.ts) finds the two scene phases around the current scroll position. It reuses its output object and searches from the previous phase in either direction. The phase weights divide a section's range, so moving through the timeline never depends on a particular scroll speed.
 4. [The particle scene](../lib/particle-scene.ts) applies the camera pose, fits the cloud around the measured intro or contact text, and projects inputs into the resulting 3D coordinate system. Both [GPU](../lib/gpu-particles/runtime.ts) and [CPU](../lib/cpu-particles/runtime.ts) implementations consume the [same frame data](../lib/particle-runtime.ts).
 
+## How shapes change
+
+The portrait, letters and sculptures each use a [different fixed point order](../lib/particle-order.ts). Neighbors can travel to different regions of the next shape without separating along the edges of a quadrant or scan row. Even and odd indices stay separate so the touch CPU renderer can sample every second point. The project fields keep their original grid order for the card simulation.
+
+The camera follows the timeline's eased mix. Each particle [eases its own portion](../lib/particle-morph.ts) of the linear interval. Position and a stable seed determine when the particle moves, so letters settle from left to right and reverse scrolling retraces the same paths. A shared curve bends the paths most strongly in mid-flight. Its influence reaches zero at both ends. Reduced motion uses a direct blend without the stagger or bend.
+
+The GPU uses the [same position function](../lib/gpu-particles/shaders.ts) for drawing and interaction forces. Static targets stay in textures. Two reusable textures hold the animated surfaces when both ends are moving. The CPU and Canvas renderers sample the same paths at their drawing stride.
+
 ## About and Contact
 
 The [story timeline](../lib/scene-timeline.ts) holds the About heading, then shares a reading interval with the [four paragraphs](../config/content-sections.ts). Each paragraph enters during the second half of its sculpture's transition. The last one clears before the processor moves to the center and becomes Projects. The [scene](../lib/particle-scene.ts) fits the sculpture beside the text on landscape screens and above it on portrait screens.
 
-The first scroll loads the [sculpture module](../lib/sculptures/motion.ts). Each [surface](../lib/sculptures/geometry.ts) assigns a fixed share of points to each part, even as the part moves. A spatial sort pairs nearby points across shapes. The Projects transition preserves even and odd indices separately because the touch CPU renderer samples every second point. The GPU reuses a single floating-point texture for animated poses. The CPU and Canvas fallbacks read the same coordinates directly.
+The first scroll loads the [sculpture module](../lib/sculptures/motion.ts). Each [surface](../lib/sculptures/geometry.ts) assigns a fixed share of points to each part, even as the part moves. It writes directly into the assigned particle slots. During a hold, only one surface needs to be sampled.
 
 The [contact controls](../components/outro-section.tsx) select a target on hover, keyboard focus or a tap on the portrait. Each change captures the current particle coordinates and velocity so an interrupted morph can turn toward the new target. The layout still measures the original portrait to keep the links in place. Reduced motion freezes the sculptures and switches contact poses immediately.
 

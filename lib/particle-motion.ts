@@ -1,4 +1,4 @@
-import { lerp } from "@/lib/math";
+import { sampleMorph } from "@/lib/particle-morph";
 import type { ParticleFrame } from "@/lib/particle-runtime";
 
 export type ParticleState = {
@@ -28,16 +28,9 @@ export function createParticleSeeds(pointCount: number) {
 export function sampleParticlePosition(
   particle: ParticleState,
   index: number,
-  shapeFrom: Float32Array,
-  shapeTo: Float32Array,
-  { blend, noise, intensity, pulse }: ParticleFrame,
+  { from, to, blend, flow, noise, intensity, pulse }: ParticleFrame,
   seeds: Float32Array,
 ) {
-  const offset = index * 3;
-  particle.x = lerp(shapeFrom[offset], shapeTo[offset], blend);
-  particle.y = lerp(shapeFrom[offset + 1], shapeTo[offset + 1], blend);
-  particle.z = lerp(shapeFrom[offset + 2], shapeTo[offset + 2], blend);
-
   const drift = noise * particleDrift(index) * intensity * pulse;
   const seedA = seeds[index * 2];
   const seedB = seeds[index * 2 + 1];
@@ -45,6 +38,23 @@ export function sampleParticlePosition(
   particle.spreadX = seedA - 0.5;
   particle.spreadY = seedB - 0.5;
   particle.spreadZ = (seedA + seedB) * 0.5 - 0.5;
+  const offset = index * 3;
+  if (from === to) {
+    particle.x = from[offset];
+    particle.y = from[offset + 1];
+    particle.z = from[offset + 2];
+  } else {
+    sampleMorph(
+      particle,
+      from,
+      to,
+      offset,
+      blend,
+      flow,
+      particle.spreadX,
+      particle.spreadY,
+    );
+  }
   particle.x += particle.spreadX * drift;
   particle.y += particle.spreadY * drift * 0.8;
   particle.z += particle.spreadZ * drift * 1.15;

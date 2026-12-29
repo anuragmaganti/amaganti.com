@@ -4,12 +4,17 @@ import { particleVisualConfig } from "@/config/visual";
 import { chapterSpan, storyStart, handoff } from "@/config/content-sections";
 import type { ContactId, createSculptures } from "@/lib/sculptures/motion";
 import { lerp, smoothstep01 } from "@/lib/math";
+import { sceneMorph } from "@/lib/particle-morph";
 import {
   createParticleObstacleResources,
   resolveParticleObstacleFrame,
 } from "@/lib/particle-obstacle-field";
 import type { ParticleObstacleSnapshot } from "@/lib/particle-obstacle-store";
-import type { ParticleModel, ParticleRuntime } from "@/lib/particle-runtime";
+import type {
+  ParticleModel,
+  ParticleMorph,
+  ParticleRuntime,
+} from "@/lib/particle-runtime";
 import { resolveMorphTargetId } from "@/lib/point-cloud-targets";
 import {
   createPointerParticleInteractionResources,
@@ -175,14 +180,10 @@ export function createParticleScene(
       reducedMotion,
       diagnostics,
     } = frame;
-    const { current, next, mix } = phase;
+    const { current, next, mix, linearMix } = phase;
     const { pointerCurrent, pointerTarget, pointerPresenceTarget } = pointer;
     const from = resolveMorphTargetId(current.cloud);
     const to = resolveMorphTargetId(next.cloud);
-    const blend =
-      reducedMotion && !current.key.startsWith("about-")
-        ? Math.min(mix, 0.6)
-        : mix;
     elapsed += Math.min(delta, 0.05);
     updatePointerState(
       pointerCurrent,
@@ -193,7 +194,8 @@ export function createParticleScene(
     );
 
     const { sculptures, aboutRange } = frame;
-    let sculpture: Float32Array | null = null;
+    let story: ParticleMorph | null = null;
+    let contact: Float32Array | null = null;
     let storyWeight = 0;
     const storyPhase =
       current.key === "about-reading" || current.key === "about-title";
@@ -206,10 +208,17 @@ export function createParticleScene(
         storyWeight =
           smoothstep01((local - storyStart) / (chapterSpan * handoff)) *
           (1 - exit);
-        if (storyWeight > 0) sculpture = sculptures.story(local, exit, time);
+        if (storyWeight > 0) {
+          story = sculptures.story(
+            local,
+            exit > 0 ? linearMix : 0,
+            time,
+            reducedMotion,
+          );
+        }
       }
       if (current.key === "contact") {
-        sculpture = sculptures.contact(
+        contact = sculptures.contact(
           frame.contact,
           Math.min(delta, 0.05),
           time,
@@ -220,7 +229,7 @@ export function createParticleScene(
         );
       } else sculptures.reset();
     }
-    const scale = positionCloud(frame, blend, from, to, storyWeight);
+    const scale = positionCloud(frame, mix, from, to, storyWeight);
     const projectWeight = getProjectCardPhaseWeight(current.key, next.key, mix);
     cloud.material.size =
       phase.cloud.pointSize *
@@ -233,7 +242,6 @@ export function createParticleScene(
         ? lerp(1, appearance.darkProjectOpacityMultiplier, projectWeight)
         : 1);
 
-    if (storyPhase && !sculptures) cloud.material.opacity = 0;
     const obstacleFrame = resolveParticleObstacleFrame({
       obstacleFlow: phase.cloud.obstacleFlow * interaction.cardFlowStrength,
       obstacleSnapshots: frame.obstacles,
@@ -251,7 +259,7 @@ export function createParticleScene(
       pointerCurrent,
       currentShape: current.cloud.shape,
       nextShape: next.cloud.shape,
-      blend,
+      blend: mix,
       perspectiveCamera: camera,
       raycaster,
       interactionPlane: plane,
@@ -284,11 +292,17 @@ export function createParticleScene(
       pointerFrame.ripples.length > 0 ||
       obstacleFrame.unsettled;
     const profile = reducedMotion ? quality.reducedMotion : quality.standard;
+    // Only the particles use staggered easing. Camera, framing and pointer
+    // projection keep the timeline's eased mix, even during a fast reversal.
+    const flow =
+      !reducedMotion && !story && from !== to && linearMix > 0 && linearMix < 1
+        ? sceneMorph(current.cloud.shape, next.cloud.shape)
+        : null;
     const moving = runtime.update({
-      sculpture,
-      currentTargetId: from,
-      nextTargetId: to,
-      blend,
+      from: story?.from ?? contact ?? morphTargets[from],
+      to: story?.to ?? contact ?? morphTargets[to],
+      flow: story ? story.flow : flow,
+      blend: story?.blend ?? (flow ? linearMix : mix),
       delta,
       obstacleFrame,
       pointerFrame,
@@ -302,6 +316,8 @@ export function createParticleScene(
       inputsChanging:
         inputsChanging || (progressChanged && obstacleFrame.fields.length > 0),
     });
-    return inputsChanging || moving || (!!sculpture && !reducedMotion);
+    return (
+      inputsChanging || moving || ((!!story || !!contact) && !reducedMotion)
+    );
   };
 }

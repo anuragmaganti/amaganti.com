@@ -1,4 +1,5 @@
 import { particleVisualConfig } from "@/config/visual";
+import { createParticleOffsets } from "@/lib/particle-order";
 
 const IMPORT_SCAN_ORIENTATION = particleVisualConfig.headAsset.orientation;
 const BYTES_PER_POINT = Float32Array.BYTES_PER_ELEMENT * 3;
@@ -27,10 +28,13 @@ export function samplePositions(source: Float32Array, maxPoints: number) {
 
   const sampled = new Float32Array(maxPoints * 3);
   const stride = pointCount / maxPoints;
+  // Interleave the scan rows at build time. Otherwise they line up with
+  // the project grid and pull apart in horizontal bands on the way back.
+  const offsets = createParticleOffsets(maxPoints, 0);
 
   for (let index = 0; index < maxPoints; index += 1) {
     const sourceIndex = Math.floor(index * stride) * 3;
-    const targetIndex = index * 3;
+    const targetIndex = offsets[index];
     sampled[targetIndex] = source[sourceIndex];
     sampled[targetIndex + 1] = source[sourceIndex + 1];
     sampled[targetIndex + 2] = source[sourceIndex + 2];

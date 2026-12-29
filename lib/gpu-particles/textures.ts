@@ -8,8 +8,7 @@ export type ParticleTextureSet = {
   size: number;
   seeds: THREE.DataTexture;
   neighbors: THREE.DataTexture;
-  upload: (points: Float32Array) => THREE.DataTexture;
-  targets: Record<PointCloudTargetId, THREE.DataTexture>;
+  textureFor: (points: Float32Array, slot: 0 | 1) => THREE.DataTexture;
   dispose: () => void;
 };
 
@@ -40,48 +39,47 @@ export function createParticleTextureSet({
     size,
   );
   const seedTexture = createFloatTexture(seedData, size);
-  const targets = Object.fromEntries(
-    Object.entries(morphTargets).map(([id, positions]) => {
-      const targetData = new Float32Array(size * size * 4);
+  const targets = new Map<Float32Array, THREE.DataTexture>();
+  for (const points of Object.values(morphTargets)) {
+    const data = new Float32Array(size * size * 4);
+    packPoints(data, points);
+    targets.set(points, createFloatTexture(data, size));
+  }
 
-      for (let index = 0; index < pointCount; index += 1) {
-        const sourceOffset = index * 3;
-        const targetOffset = index * 4;
-
-        targetData[targetOffset] = positions[sourceOffset];
-        targetData[targetOffset + 1] = positions[sourceOffset + 1];
-        targetData[targetOffset + 2] = positions[sourceOffset + 2];
-        targetData[targetOffset + 3] = 1;
-      }
-
-      return [id, createFloatTexture(targetData, size)];
-    }),
-  ) as Record<PointCloudTargetId, THREE.DataTexture>;
-
-  let sculpture: THREE.DataTexture | undefined;
+  // At most two live surfaces can be in flight. Reuse their slots for
+  // every chapter and contact pose, including after a reversal.
+  const live: THREE.DataTexture[] = [];
   return {
-    upload(points) {
-      sculpture ??= createFloatTexture(new Float32Array(size * size * 4), size);
-      const data = sculpture.image.data as Float32Array;
-      for (let i = 0, k = 0; i < points.length; i += 3, k += 4) {
-        data[k] = points[i];
-        data[k + 1] = points[i + 1];
-        data[k + 2] = points[i + 2];
-      }
-      sculpture.needsUpdate = true;
-      return sculpture;
+    textureFor(points, slot) {
+      const target = targets.get(points);
+      if (target) return target;
+      const texture = (live[slot] ??= createFloatTexture(
+        new Float32Array(size * size * 4),
+        size,
+      ));
+      packPoints(texture.image.data as Float32Array, points);
+      texture.needsUpdate = true;
+      return texture;
     },
     size,
     seeds: seedTexture,
     neighbors,
-    targets,
     dispose() {
-      sculpture?.dispose();
+      live.forEach((texture) => texture.dispose());
       seedTexture.dispose();
       neighbors.dispose();
-      Object.values(targets).forEach((texture) => texture.dispose());
+      targets.forEach((texture) => texture.dispose());
     },
   };
+}
+
+function packPoints(data: Float32Array, points: Float32Array) {
+  for (let i = 0, k = 0; i < points.length; i += 3, k += 4) {
+    data[k] = points[i];
+    data[k + 1] = points[i + 1];
+    data[k + 2] = points[i + 2];
+    data[k + 3] = 1;
+  }
 }
 
 export function createGpuParticleGeometry(

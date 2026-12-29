@@ -21,7 +21,8 @@ test.describe("GPU particle data", () => {
     try {
       expect(textureSet.size).toBe(2);
       const seedData = textureSet.seeds.image.data as Float32Array;
-      const targetData = textureSet.targets.face.image.data as Float32Array;
+      const targetData = textureSet.textureFor(positions, 0).image
+        .data as Float32Array;
 
       expect(Array.from(seedData.slice(0, 4))).toEqual([
         expect.closeTo(0.1),
@@ -52,5 +53,31 @@ test.describe("GPU particle data", () => {
     } finally {
       geometry.dispose();
     }
+  });
+
+  test("keeps both animated shapes independent and reuses the two upload buffers", () => {
+    const face = new Float32Array([1, 2, 3]);
+    const textures = createParticleTextureSet({
+      morphTargets: { face } as Record<PointCloudTargetId, Float32Array>,
+      seeds: new Float32Array(2),
+      pointCount: 1,
+    });
+    const original = textures.textureFor(face, 0);
+    const a = textures.textureFor(new Float32Array([4, 5, 6]), 0);
+    const b = textures.textureFor(new Float32Array([7, 8, 9]), 1);
+    const released: string[] = [];
+    for (const texture of [a, b, original]) {
+      texture.addEventListener("dispose", () => released.push(texture.uuid));
+    }
+    try {
+      expect(textures.textureFor(face, 1)).toBe(original);
+      expect(textures.textureFor(new Float32Array([10, 11, 12]), 0)).toBe(a);
+      expect(a.image.data?.[0]).toBe(10);
+      expect(b.image.data?.[0]).toBe(7);
+      expect(original.image.data?.[0]).toBe(1);
+    } finally {
+      textures.dispose();
+    }
+    expect(released).toHaveLength(3);
   });
 });

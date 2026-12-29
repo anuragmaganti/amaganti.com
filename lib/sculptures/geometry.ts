@@ -1,4 +1,5 @@
 import { lerp } from "@/lib/math";
+import { createParticleOffsets } from "@/lib/particle-order";
 export type Point = [number, number, number];
 export const tau = 2 * Math.PI;
 const { sin, cos, sqrt } = Math;
@@ -22,7 +23,9 @@ export class Surface {
   private samples: Float32Array;
   private weight = 0;
   private total = 0;
-  constructor(count: number) {
+  private offsets: Uint32Array;
+  constructor(count: number, seed: number) {
+    this.offsets = createParticleOffsets(count, seed);
     this.points = new Float32Array(count * 3);
     this.samples = new Float32Array(count * 2);
     // Break up repeating diagonal bands on planar faces without per-frame RNG.
@@ -55,7 +58,7 @@ export class Surface {
     }
   }
   put(x: number, y: number, z: number) {
-    const i = this.cursor++ * 3;
+    const i = this.offsets[this.cursor++];
     this.points[i] = x;
     this.points[i + 1] = y;
     this.points[i + 2] = z;

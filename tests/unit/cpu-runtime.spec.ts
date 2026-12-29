@@ -27,8 +27,9 @@ test("CPU sampling keeps the last partial stride aligned and releases both drawi
   material.addEventListener("dispose", () => released.push("material"));
   try {
     const moving = runtime.update({
-      currentTargetId: "face",
-      nextTargetId: "settle",
+      from: model.morphTargets.face,
+      to: model.morphTargets.settle,
+      flow: null,
       blend: 0.5,
       noise: 0,
       intensity: 1,

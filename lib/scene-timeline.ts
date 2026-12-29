@@ -187,6 +187,7 @@ export function sampleSceneProgress(
 
   sample.current = current;
   sample.next = next;
+  sample.linearMix = clampedMix;
   sample.mix = mix;
   writeLerpedVector3(
     sample.camera.position,
@@ -265,6 +266,7 @@ export function createSampledScene(phases: ScenePhase[]): SampledScene {
   return {
     current: initial,
     next: initial,
+    linearMix: 0,
     mix: 0,
     camera: {
       position: [...initial.camera.position],
