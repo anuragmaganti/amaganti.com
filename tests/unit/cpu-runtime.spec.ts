@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { particleVisualConfig } from "@/config/visual";
 import { createCpuParticleRuntime } from "@/lib/cpu-particles/runtime";
@@ -40,17 +41,19 @@ test("CPU sampling keeps the last partial stride aligned and releases both drawi
       pointerFrame: createPointerParticleInteractionResources().frame,
       obstacleFrame: createParticleObstacleResources().frame,
     });
-    expect(moving).toBe(false);
+    assert.equal(moving, false);
     const output = geometry.getAttribute("position");
-    expect(output.count).toBe(Math.ceil(sourceCount / 2));
+    assert.equal(output.count, Math.ceil(sourceCount / 2));
     const last = output.count - 1;
     const lastZ = (sourceCount - 1) * 3 + 2;
-    expect(output.getZ(last)).toBeCloseTo(
-      (positions[lastZ] + model.morphTargets.settle[lastZ]) / 2,
-      5,
+    assert.ok(
+      Math.abs(
+        output.getZ(last) -
+          (positions[lastZ] + model.morphTargets.settle[lastZ]) / 2,
+      ) < 0.000005,
     );
   } finally {
     runtime.dispose();
   }
-  expect(released.sort()).toEqual(["geometry", "material"]);
+  assert.deepEqual(released.sort(), ["geometry", "material"]);
 });

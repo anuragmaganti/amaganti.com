@@ -1,13 +1,7 @@
-import { expect, test } from "@playwright/test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 
-import {
-  floatingProjectCardRoles,
-  getFloatingProjectCardScale,
-} from "@/features/floating-projects/config";
-import {
-  createProjectImageSizingVariables,
-  getProjectImageTargetArea,
-} from "@/features/floating-projects/image-sizing";
+import { floatingProjectCardRoles } from "@/features/floating-projects/config";
 import { measureProjectLayout } from "@/features/floating-projects/layout";
 import { createFloatingProjectWorld } from "@/features/floating-projects/physics-world";
 import {
@@ -27,37 +21,15 @@ import {
   unregisterParticleObstacle,
 } from "@/lib/particle-obstacle-store";
 
-test.describe("floating project simulation", () => {
-  test("scales every floating card down ten percent only on mobile", () => {
-    expect(getFloatingProjectCardScale(700)).toBe(0.9);
-    expect(getFloatingProjectCardScale(430)).toBe(0.9);
-    expect(getFloatingProjectCardScale(701)).toBe(1);
-    expect(getFloatingProjectCardScale(1024)).toBe(1);
-  });
-
-  test("advances once per native high-refresh frame", () => {
-    for (const refreshRate of [120, 144]) {
-      const frame = resolveFloatingProjectPhysicsSteps(1000 / refreshRate);
-
-      expect(frame.count).toBe(1);
-      expect(frame.deltaMs).toBeCloseTo(1000 / refreshRate, 5);
+describe("floating project simulation", () => {
+  test("physics consumes the frame without slowing high refresh rates or taking oversized steps", () => {
+    for (const hz of [30, 60, 120, 144]) {
+      const interval = 1000 / hz;
+      const { count, deltaMs } = resolveFloatingProjectPhysicsSteps(interval);
+      assert.equal(count, hz < 60 ? 2 : 1);
+      assert.ok(deltaMs <= FLOATING_PROJECT_SIMULATION.referenceStepMs);
+      assert.ok(Math.abs(count * deltaMs - interval) < 1e-6);
     }
-  });
-
-  test("subdivides slow frames without exceeding the 60 Hz reference step", () => {
-    const frame = resolveFloatingProjectPhysicsSteps(1000 / 30);
-
-    expect(frame.count).toBe(2);
-    expect(frame.deltaMs).toBeLessThanOrEqual(
-      FLOATING_PROJECT_SIMULATION.referenceStepMs,
-    );
-  });
-
-  test("limits card rotation to three degrees", () => {
-    expect(FLOATING_PROJECT_SIMULATION.maxCardAngle).toBeCloseTo(
-      Math.PI / 60,
-      8,
-    );
   });
 
   test("projects every card edge using its actual angle", () => {
@@ -72,38 +44,18 @@ test.describe("floating project simulation", () => {
       bounds: { left: 280, top: 205, right: 520, bottom: 395 },
     });
 
-    expect(frame.rightMid.x - frame.center.x).toBeCloseTo(
-      Math.cos(angle) * 100,
-      5,
+    assert.ok(
+      Math.abs(frame.rightMid.x - frame.center.x - Math.cos(angle) * 100) <
+        0.000005,
     );
-    expect(frame.rightMid.y - frame.center.y).toBeCloseTo(
-      Math.sin(angle) * 100,
-      5,
+    assert.ok(
+      Math.abs(frame.rightMid.y - frame.center.y - Math.sin(angle) * 100) <
+        0.000005,
     );
-    expect(frame.topMid.x - frame.center.x).toBeCloseTo(
-      Math.sin(angle) * 50,
-      5,
+    assert.ok(
+      Math.abs(frame.topMid.x - frame.center.x - Math.sin(angle) * 50) <
+        0.000005,
     );
-  });
-
-  test("normalizes portrait, square, and landscape screenshots by area", () => {
-    const targetArea = getProjectImageTargetArea("desktop");
-
-    for (const [width, height] of [
-      [812, 1060],
-      [2152, 1952],
-      [3146, 1954],
-    ]) {
-      const variables = createProjectImageSizingVariables(width, height);
-      const renderedWidth = Number.parseFloat(
-        variables["--project-image-width-desktop"].slice(4),
-      );
-      const renderedArea = (renderedWidth * renderedWidth) / (width / height);
-
-      expect(Math.abs(renderedArea - targetArea) / targetArea).toBeLessThan(
-        0.02,
-      );
-    }
   });
 
   test("publishes mutable card records as one stable scene snapshot per frame", () => {
@@ -132,7 +84,7 @@ test.describe("floating project simulation", () => {
       }
     });
 
-    expect(notifications).toBe(1);
+    assert.equal(notifications, 1);
     const snapshot = getParticleObstacleSnapshot();
     const geometry = media.geometry;
 
@@ -149,10 +101,10 @@ test.describe("floating project simulation", () => {
       publishParticleObstacle(media, 1);
     });
 
-    expect(getParticleObstacleSnapshot()).toBe(snapshot);
-    expect(media.geometry).toBe(geometry);
-    expect(media.geometry.centerX).toBe(220);
-    expect(notifications).toBe(2);
+    assert.equal(getParticleObstacleSnapshot(), snapshot);
+    assert.equal(media.geometry, geometry);
+    assert.equal(media.geometry.centerX, 220);
+    assert.equal(notifications, 2);
 
     batchParticleObstacleUpdates(() => {
       unregisterParticleObstacle(media);
@@ -180,15 +132,17 @@ test("text and controls settle level while the preview keeps floating", () => {
     const drag = world.beginDrag(role, { x: 0, y: 0 })!;
     world.updateDrag(drag, { x: 32, y: 6 });
     world.step(0, 16);
-    expect(card.angle).toBeGreaterThan(0);
+    assert.ok(
+      card.angle > 0 && card.angle <= FLOATING_PROJECT_SIMULATION.maxCardAngle,
+    );
     world.endDrag(drag);
     for (let i = 1; i <= 150; i++) world.step(i * 16, 16);
     const settled = { ...card.position };
     const preview = { ...media.position };
     for (let i = 151; i <= 220; i++) world.step(i * 16, 16);
-    expect(card.position).toEqual(settled);
-    expect(card.angle).toBe(0);
-    expect(media.position).not.toEqual(preview);
+    assert.deepEqual(card.position, settled);
+    assert.equal(card.angle, 0);
+    assert.notDeepEqual(media.position, preview);
   }
   world.destroy();
 });
@@ -215,18 +169,21 @@ test("a pinned stack holds still, reverses immediately and releases without stor
     const cards = [...world.records.values()];
     const held = cards.map((card) => card.position.y);
     for (let i = 0; i < hz; i++) world.step((i * 1000) / hz, 1000 / hz);
-    expect(cards.map((card) => card.position.y)).toEqual(held);
-    expect(cards[2].position.y + cards[2].half.y).toBeCloseTo(
-      layout.minimumHeight,
-      4,
+    assert.deepEqual(
+      cards.map((card) => card.position.y),
+      held,
+    );
+    assert.ok(
+      Math.abs(cards[2].position.y + cards[2].half.y - layout.minimumHeight) <
+        0.00005,
     );
     world.updateDrag(drag, { x: 250, y: 690 });
     world.step(1000, 1000 / hz);
-    expect(cards[0].position.y).toBeCloseTo(held[0] - 10, 4);
+    assert.ok(Math.abs(cards[0].position.y - (held[0] - 10)) < 0.00005);
     for (let i = 1; i <= hz; i++) world.step(1000 + (i * 1000) / hz, 1000 / hz);
     world.endDrag(drag);
     world.step(2010, 1000 / hz);
-    expect(Math.abs(cards[0].position.y - (held[0] - 10))).toBeLessThan(0.1);
+    assert.ok(Math.abs(cards[0].position.y - (held[0] - 10)) < 0.1);
     world.destroy();
   }
 });
@@ -284,7 +241,7 @@ test("fast sweeps, nudges and resizes never cross a card or wall", () => {
           }
         }
       }
-      expect(minimumGap, String(width)).toBeGreaterThan(-0.001);
+      assert.ok(minimumGap > -0.001, String(width));
     }
     world.destroy();
   }

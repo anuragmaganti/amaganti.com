@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 
 import { intoTitle, sampleMorph, sceneMorph } from "@/lib/particle-morph";
 import { createParticleOffsets } from "@/lib/particle-order";
@@ -7,14 +8,14 @@ test("mixes each region across the next pose without changing half-density membe
   const count = 8001;
   const a = createParticleOffsets(count, 1);
   const b = createParticleOffsets(count, 2);
-  expect(a).toEqual(createParticleOffsets(count, 1));
-  expect(new Set(a).size).toBe(count);
-  expect(
+  assert.deepEqual(a, createParticleOffsets(count, 1));
+  assert.equal(new Set(a).size, count);
+  assert.ok(
     a.every(
       (offset, i) =>
         offset < count * 3 && offset % 3 === 0 && (offset / 3) % 2 === i % 2,
     ),
-  ).toBe(true);
+  );
 
   // Model two surfaces sampled in four contiguous blocks. A whole quarter
   // travelling together would leave a seam through the middle of the pose.
@@ -27,7 +28,7 @@ test("mixes each region across the next pose without changing half-density membe
     for (let i = block * 2000; i < (block + 1) * 2000; i += 2) {
       arrivals[regions[b[i] / 3]]++;
     }
-    expect(Math.min(...arrivals)).toBeGreaterThan(180);
+    assert.ok(Math.min(...arrivals) > 180);
   }
 });
 
@@ -36,12 +37,12 @@ test("settles the first letters while the rest of the title is still arriving", 
   const to = new Float32Array([-0.75, 0, 0, 0.75, 0, 0]);
   const point = { x: 0, y: 0, z: 0 };
   sampleMorph(point, from, to, 0, 0.7, intoTitle, 0, 0);
-  expect(point).toEqual({ x: -0.75, y: 0, z: 0 });
+  assert.deepEqual(point, { x: -0.75, y: 0, z: 0 });
   sampleMorph(point, from, to.subarray(3), 0, 0.7, intoTitle, 0, 0);
-  expect(point.y).toBeGreaterThan(0.1);
+  assert.ok(point.y > 0.1);
   const moving = { ...point };
   sampleMorph(point, from, to.subarray(3), 0, 0.7, intoTitle, 0.4, 0);
-  expect(point).not.toEqual(moving);
+  assert.notDeepEqual(point, moving);
 });
 
 test("every morph reaches exact endpoints and the same pose on reverse scroll", () => {
@@ -59,11 +60,23 @@ test("every morph reaches exact endpoints and the same pose on reverse scroll", 
       sampleMorph(point, a, b, 0, progress, flow, 0.48, -0.5);
       return [point.x, point.y, point.z];
     }
-    expect(at(0)).toEqual([...a]);
+    assert.deepEqual(at(0), [...a]);
     const midpoint = at(0.5);
-    expect(at(1)).toEqual([...b]);
-    expect(at(0.5)).toEqual(midpoint);
-    if (flow) expect(Math.abs(midpoint[1])).toBeGreaterThan(0.01);
-    else expect(midpoint[1]).toBeCloseTo((a[1] + b[1]) / 2);
+    assert.deepEqual(at(1), [...b]);
+    assert.deepEqual(at(0.5), midpoint);
+    // A stagger alone can move the midpoint along the straight line.
+    // Check for a bend perpendicular to the line instead.
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const bend =
+      Math.abs((midpoint[0] - a[0]) * dy - (midpoint[1] - a[1]) * dx) /
+      Math.hypot(dx, dy);
+    if (flow) assert.ok(bend > 0.01);
+    else {
+      assert.deepEqual(
+        midpoint,
+        [...a].map((x, i) => (x + b[i]) / 2),
+      );
+    }
   }
 });

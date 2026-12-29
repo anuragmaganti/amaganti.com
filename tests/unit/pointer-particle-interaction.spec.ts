@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import * as THREE from "three";
 
 import { applyPointerParticleInteraction } from "@/lib/cpu-particles/pointer-flow";
@@ -12,7 +13,7 @@ import {
   type PressureRipple,
 } from "@/lib/pointer-particle-interaction";
 
-test.describe("pointer particle interaction", () => {
+describe("pointer particle interaction", () => {
   test("keeps hover and ripple projections exact while parent transforms change", () => {
     const camera = new THREE.PerspectiveCamera(32, 960 / 700, 0.1, 100);
     camera.position.set(0.3, 0.2, 5);
@@ -67,10 +68,11 @@ test.describe("pointer particle interaction", () => {
         const expectedRadius = expectedPoint.distanceTo(
           project(pointer.x + (68 / 960) * 2, pointer.y),
         );
-        expect(frame.hoverActive).toBe(true);
-        expect(frame.localPoint.toArray()).toEqual(expectedPoint.toArray());
-        expect(frame.hoverRadius).toBe(expectedRadius);
-        expect(frame.ripples.at(-1)!.localPoint.toArray()).toEqual(
+        assert.equal(frame.hoverActive, true);
+        assert.deepEqual(frame.localPoint.toArray(), expectedPoint.toArray());
+        assert.equal(frame.hoverRadius, expectedRadius);
+        assert.deepEqual(
+          frame.ripples.at(-1)!.localPoint.toArray(),
           project((340 / 960) * 2 - 1, (210 / 700) * 2 - 1).toArray(),
         );
       }
@@ -84,9 +86,9 @@ test.describe("pointer particle interaction", () => {
     const frame = createFrame();
     const particle = simulateHover(frame, 0.05, 0, 24);
 
-    expect(particle.x).toBeCloseTo(0.05, 4);
-    expect(particle.y).toBeCloseTo(0, 4);
-    expect(particle.z).toBeLessThan(-0.001);
+    assert.ok(Math.abs(particle.x - 0.05) < 0.00005);
+    assert.ok(Math.abs(particle.y - 0) < 0.00005);
+    assert.ok(particle.z < -0.001);
   });
 
   test("pushes ahead of pointer motion and shears around its sides", () => {
@@ -96,8 +98,8 @@ test.describe("pointer particle interaction", () => {
     const leading = simulateHover(frame, 0.24, 0, 16);
     const side = simulateHover(frame, 0, 0.24, 16);
 
-    expect(leading.x).toBeGreaterThan(0.24);
-    expect(side.x).toBeLessThan(0);
+    assert.ok(leading.x > 0.24);
+    assert.ok(side.x < 0);
   });
 
   test("culls distant particles and settles tracked motion after exit", () => {
@@ -110,8 +112,8 @@ test.describe("pointer particle interaction", () => {
     distant.x = 1.2;
     distant.y = 1.2;
     applyPointerParticleInteraction(distant, 0, frame, flowState, 1 / 60);
-    expect(distant).toMatchObject({ x: 1.2, y: 1.2, z: 0 });
-    expect(hasDisplacement(flowState, 0)).toBe(false);
+    assert.partialDeepStrictEqual(distant, { x: 1.2, y: 1.2, z: 0 });
+    assert.equal(hasDisplacement(flowState, 0), false);
 
     for (let index = 0; index < 18; index += 1) {
       affected.x = 0.16;
@@ -119,7 +121,7 @@ test.describe("pointer particle interaction", () => {
       affected.z = 0;
       applyPointerParticleInteraction(affected, 1, frame, flowState, 1 / 60);
     }
-    expect(hasDisplacement(flowState, 1)).toBe(true);
+    assert.equal(hasDisplacement(flowState, 1), true);
 
     frame.hoverActive = false;
     frame.flowVelocity.set(0, 0);
@@ -130,10 +132,10 @@ test.describe("pointer particle interaction", () => {
       applyPointerParticleInteraction(affected, 1, frame, flowState, 1 / 60);
     }
 
-    expect(affected.x).toBeCloseTo(0.16, 3);
-    expect(affected.y).toBeCloseTo(0, 3);
-    expect(affected.z).toBeCloseTo(0, 3);
-    expect(hasDisplacement(flowState, 1)).toBe(false);
+    assert.ok(Math.abs(affected.x - 0.16) < 0.0005);
+    assert.ok(Math.abs(affected.y - 0) < 0.0005);
+    assert.ok(Math.abs(affected.z - 0) < 0.0005);
+    assert.equal(hasDisplacement(flowState, 1), false);
   });
 
   test("click pressure travels outward with a softer recovery behind it", () => {
@@ -152,9 +154,9 @@ test.describe("pointer particle interaction", () => {
     applyPointerParticleInteraction(recovery, 1, frame, flowState, 1 / 60);
     applyPointerParticleInteraction(distant, 2, frame, flowState, 1 / 60);
 
-    expect(crest.x).toBeGreaterThan(0.6);
-    expect(recovery.x).toBeLessThan(0.554);
-    expect(distant.x).toBe(1.2);
+    assert.ok(crest.x > 0.6);
+    assert.ok(recovery.x < 0.554);
+    assert.equal(distant.x, 1.2);
   });
 });
 

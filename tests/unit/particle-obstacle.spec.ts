@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import assert from "node:assert/strict";
+import { beforeEach, describe, test } from "node:test";
 import * as THREE from "three";
 
 import {
@@ -44,8 +45,8 @@ const field: ParticleObstacleRuntime = {
   targetAngularVelocity: 0,
 };
 
-test.describe("particle obstacle flow", () => {
-  test.beforeEach(() => {
+describe("particle obstacle flow", () => {
+  beforeEach(() => {
     field.flowVelocity.set(0, 0);
     field.targetFlowVelocity.set(0, 0);
     field.angularVelocity = 0;
@@ -58,9 +59,9 @@ test.describe("particle obstacle flow", () => {
     const deepDisplacement = Math.hypot(deep.x, deep.y);
     const shallowDisplacement = Math.hypot(shallow.x - 0.55, shallow.y);
 
-    expect(deepDisplacement).toBeGreaterThan(shallowDisplacement);
-    expect(getRoundedRectDistance(deep.x, deep.y)).toBeLessThan(-0.05);
-    expect(getRoundedRectDistance(shallow.x, shallow.y)).toBeLessThan(-0.05);
+    assert.ok(deepDisplacement > shallowDisplacement);
+    assert.ok(getRoundedRectDistance(deep.x, deep.y) < -0.05);
+    assert.ok(getRoundedRectDistance(shallow.x, shallow.y) < -0.05);
   });
 
   test("pushes the front, shears around the sides, and refills behind the card", () => {
@@ -70,10 +71,10 @@ test.describe("particle obstacle flow", () => {
     const side = simulate(0.92, 0, 12);
     const trailing = simulate(0, -0.72, 12);
 
-    expect(leading.y).toBeGreaterThan(0.72);
-    expect(side.y).toBeLessThan(0);
-    expect(trailing.y).toBeGreaterThan(-0.72);
-    expect(trailing.y + 0.72).toBeLessThan(leading.y - 0.72);
+    assert.ok(leading.y > 0.72);
+    assert.ok(side.y < 0);
+    assert.ok(trailing.y > -0.72);
+    assert.ok(trailing.y + 0.72 < leading.y - 0.72);
   });
 
   test("reverses the flow when card motion reverses", () => {
@@ -82,8 +83,8 @@ test.describe("particle obstacle flow", () => {
     const leading = simulate(0, -0.72, 12);
     const trailing = simulate(0, 0.72, 12);
 
-    expect(leading.y).toBeLessThan(-0.72);
-    expect(trailing.y).toBeLessThan(0.72);
+    assert.ok(leading.y < -0.72);
+    assert.ok(trailing.y < 0.72);
   });
 
   test("refills the trailing wake by releasing prior offsets", () => {
@@ -91,7 +92,7 @@ test.describe("particle obstacle flow", () => {
     const passiveOffset = simulateWakeReturn(false);
     const wakeOffset = simulateWakeReturn(true);
 
-    expect(wakeOffset).toBeLessThan(passiveOffset);
+    assert.ok(wakeOffset < passiveOffset);
   });
 
   test("keeps the leading flow continuous through the card centerline", () => {
@@ -102,9 +103,9 @@ test.describe("particle obstacle flow", () => {
     const outerLeft = simulate(-0.25, 0.72, 4);
     const outerRight = simulate(0.25, 0.72, 4);
 
-    expect(nearRight.x - nearLeft.x).toBeLessThan(0.01);
-    expect(outerLeft.x).toBeLessThan(-0.25);
-    expect(outerRight.x).toBeGreaterThan(0.25);
+    assert.ok(nearRight.x - nearLeft.x < 0.01);
+    assert.ok(outerLeft.x < -0.25);
+    assert.ok(outerRight.x > 0.25);
   });
 
   test("keeps diagonal flow curved instead of projecting particles onto one ridge", () => {
@@ -116,10 +117,10 @@ test.describe("particle obstacle flow", () => {
     const topProjection = (topExit.x + topExit.y) * Math.SQRT1_2;
     const rightProjection = (rightExit.x + rightExit.y) * Math.SQRT1_2;
 
-    expect(cornerExit.x).toBeLessThan(field.halfWidth - 0.01);
-    expect(cornerExit.y).toBeLessThan(field.halfHeight - 0.01);
-    expect(Math.abs(topProjection - rightProjection)).toBeGreaterThan(0.02);
-    expect(getRoundedRectDistance(cornerExit.x, cornerExit.y)).toBeLessThan(0);
+    assert.ok(cornerExit.x < field.halfWidth - 0.01);
+    assert.ok(cornerExit.y < field.halfHeight - 0.01);
+    assert.ok(Math.abs(topProjection - rightProjection) > 0.02);
+    assert.ok(getRoundedRectDistance(cornerExit.x, cornerExit.y) < 0);
   });
 
   test("keeps the exact flow envelope while rejecting its outer corners", () => {
@@ -128,8 +129,8 @@ test.describe("particle obstacle flow", () => {
     const insideEnvelope = simulate(2, 0, 12);
     const outsideEllipse = simulate(-1.6, 1.2, 12);
 
-    expect(Math.abs(insideEnvelope.y)).toBeGreaterThan(0.000001);
-    expect(outsideEllipse).toMatchObject({ x: -1.6, y: 1.2, z: 0 });
+    assert.ok(Math.abs(insideEnvelope.y) > 0.000001);
+    assert.partialDeepStrictEqual(outsideEllipse, { x: -1.6, y: 1.2, z: 0 });
   });
 
   test("integrates the fluid response consistently at 60Hz and 120Hz", () => {
@@ -138,9 +139,9 @@ test.describe("particle obstacle flow", () => {
     const at60Hz = simulateDuration(0.28, 0.72, 0.6, 60);
     const at120Hz = simulateDuration(0.28, 0.72, 0.6, 120);
 
-    expect(at120Hz.x).toBeCloseTo(at60Hz.x, 2);
-    expect(at120Hz.y).toBeCloseTo(at60Hz.y, 2);
-    expect(at120Hz.z).toBeCloseTo(at60Hz.z, 2);
+    assert.ok(Math.abs(at120Hz.x - at60Hz.x) < 0.005);
+    assert.ok(Math.abs(at120Hz.y - at60Hz.y) < 0.005);
+    assert.ok(Math.abs(at120Hz.z - at60Hz.z) < 0.005);
   });
 
   test("leaves distant particles unchanged and settles offsets after exit", () => {
@@ -151,8 +152,8 @@ test.describe("particle obstacle flow", () => {
     particle.x = 2;
     particle.y = 2;
     applyParticleObstacleFlow(particle, 0, [field], flowState, 1 / 60);
-    expect(particle).toMatchObject({ x: 2, y: 2, z: 0 });
-    expect(hasDisplacement(flowState, 0)).toBe(false);
+    assert.partialDeepStrictEqual(particle, { x: 2, y: 2, z: 0 });
+    assert.equal(hasDisplacement(flowState, 0), false);
 
     for (let frame = 0; frame < 12; frame += 1) {
       particle.x = 0.92;
@@ -160,7 +161,7 @@ test.describe("particle obstacle flow", () => {
       particle.z = 0;
       applyParticleObstacleFlow(particle, 0, [field], flowState, 1 / 60);
     }
-    expect(hasDisplacement(flowState, 0)).toBe(true);
+    assert.equal(hasDisplacement(flowState, 0), true);
 
     for (let frame = 0; frame < 180; frame += 1) {
       particle.x = 0.92;
@@ -169,9 +170,9 @@ test.describe("particle obstacle flow", () => {
       applyParticleObstacleFlow(particle, 0, [], flowState, 1 / 60);
     }
 
-    expect(particle.x).toBeCloseTo(0.92, 2);
-    expect(particle.y).toBeCloseTo(0, 2);
-    expect(hasDisplacement(flowState, 0)).toBe(false);
+    assert.ok(Math.abs(particle.x - 0.92) < 0.005);
+    assert.ok(Math.abs(particle.y - 0) < 0.005);
+    assert.equal(hasDisplacement(flowState, 0), false);
   });
 });
 
@@ -241,19 +242,19 @@ test("nearby project particles share displacement without coupling distant rows 
     const state = createParticleObstacleFlowState(8000, stride);
     const center = 2500;
     const neighbor = state.neighbors[center * 4 + 1];
-    expect(neighbor).toBeGreaterThan(center);
-    expect(((neighbor - center) * stride) % 7).toBe(0);
+    assert.ok(neighbor > center);
+    assert.equal(((neighbor - center) * stride) % 7, 0);
     state.offsets[center * 3] = 0.2;
     prepareCpuObstacleFrame(state, 0);
     const point = createParticleState();
     applyParticleObstacleFlow(point, neighbor, [], state, 1 / 60);
-    expect(point.x).toBe(0);
+    assert.equal(point.x, 0);
     prepareCpuObstacleFrame(state, 1);
     state.offsets[center * 3] = 0; // A later write cannot affect this frame.
     applyParticleObstacleFlow(point, neighbor, [], state, 1 / 60);
-    expect(point.x).toBeGreaterThan(0);
+    assert.ok(point.x > 0);
     const distant = createParticleState();
     applyParticleObstacleFlow(distant, 0, [], state, 1 / 60);
-    expect(distant.x).toBe(0);
+    assert.equal(distant.x, 0);
   }
 });

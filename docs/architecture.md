@@ -51,4 +51,4 @@ The [physics solver](../features/floating-projects/physics-world.ts) bounds each
 
 Inspect the canvas for `data-particle-backend` and `data-particle-count`. The automatic choice is GPU computation when supported, CPU simulation with WebGL drawing on limited hardware, or CPU simulation with Canvas 2D drawing when WebGL is unavailable.
 
-In development, `window.__portfolioSceneDiagnostics` exposes the last sampled progress, phase keys, obstacle strengths, pointer presence, and ripple count. The browser tests use those values to wait for a specific scene state. See [the test helpers](../tests/helpers.ts) and [renderer tests](../tests/particle-scene.spec.ts).
+In development, `window.__portfolioSceneDiagnostics` exposes the last sampled progress, phase keys, obstacle strengths, pointer presence, and ripple count. The [browser tests](../tests/browser/portfolio.spec.ts) run against the production build and inspect painted pixels, chapter visibility, and interactions.

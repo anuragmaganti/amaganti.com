@@ -41,12 +41,6 @@ export function createProjectImageSizingVariables(
   };
 }
 
-export function getProjectImageTargetArea(
-  viewport: keyof typeof IMAGE_SIZE_TARGETS,
-) {
-  return IMAGE_SIZE_TARGETS[viewport].area;
-}
-
 function createImageWidthRule(aspectRatio: number, target: ImageSizeTarget) {
   const equalAreaWidth = Math.sqrt(target.area * aspectRatio);
   const heightLimitedWidth = target.maxHeight * aspectRatio;

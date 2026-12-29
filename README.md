@@ -4,7 +4,7 @@ My portfolio starts with a LiDAR scan of my head. As you scroll, the same points
 
 [Live site](https://www.amaganti.com) · [How the renderer works](docs/architecture.md) · [Performance measurements](docs/performance.md)
 
-![Anurag Maganti’s portfolio with a portrait rendered from a point cloud](tests/visual.spec.ts-snapshots/intro-dark-desktop.png)
+![Anurag Maganti’s portfolio with a portrait rendered from a point cloud](docs/portfolio.png)
 
 ## Run locally
 
@@ -29,17 +29,20 @@ Open [localhost:3000](http://localhost:3000). Try dragging a project card into a
 
 ## Verify a change
 
+Run `npm run check` for formatting, ESLint, TypeScript, and the Node tests. Use `npm test` for just the tests. Neither command needs a browser.
+
+For changes to the UI or renderer, run the [browser tests](tests/browser) against a fresh production build on port 3100.
+
 ```sh
-npm run test:unit
-npx playwright install chromium
-npm run check
+npx playwright install --only-shell chromium  # once per Playwright version
+npm run test:e2e
 ```
 
-The first command runs the simulation, layout, and asset tests directly in Node. The full check runs formatting, ESLint, TypeScript, unit tests, browser tests, and a production build. Playwright starts its own server on port 3100.
+- `npm run test:e2e -- mobile` runs only the touch and rotation tests.
+- `npm run benchmark:particles` measures frame times during a repeatable scroll.
+- `npm run build && npm start` serves the production build for manual review.
 
-- `npm run test:e2e -- --project=mobile` runs the touch viewport suite.
-- `npm run test:e2e -- tests/visual.spec.ts` compares both themes with the committed Chromium screenshots. The reference platform is macOS.
-- `npm run benchmark:particles` builds the site and records frame times during a repeatable scroll.
-- `npm run build && npm start` serves the production build locally.
+## CI and deployment
 
-[CI](.github/workflows/ci.yml) runs the full check on pull requests and pushes to `main`. Vercel publishes the Next.js app from `main`.
+- [GitHub Actions](.github/workflows/ci.yml) runs `npm run check` on pull requests and pushes to `main`, skipping documentation-only changes. Choose **Actions → CI → Run workflow** to include the production build and Chromium tests.
+- Vercel builds previews and publishes `main` independently of GitHub Actions. The [build filter](scripts/ignore-build.sh) compares against the last successful deployment on the branch and skips changes confined to docs, tests, Playwright config, or GitHub files. If the comparison is unavailable, Vercel builds.
