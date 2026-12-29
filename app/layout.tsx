@@ -38,10 +38,6 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
-  icons: {
-    icon: "/icon.svg",
-    shortcut: "/icon.svg",
-  },
   openGraph: {
     title: siteConfig.title,
     description: siteConfig.description,
