@@ -23,57 +23,43 @@ test("renders the registry in one accessible DOM order", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
 
+test.describe("before hydration", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("keeps the theme toggle disabled until it can handle clicks", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("button", { name: "Toggle color theme" }),
+    ).toBeDisabled();
+  });
+});
+
 test("uses the configured default and persists explicit themes", async ({
   page,
 }) => {
-  const oppositeTheme = {
-    dark: "light",
-    light: "dark",
-  } as const;
-  const persistedTheme = oppositeTheme[themeConfig.defaultTheme];
+  const { defaultTheme, storageKey } = themeConfig;
+  const opposite = defaultTheme === "light" ? "dark" : "light";
+  const root = page.locator("html");
+  const toggle = page.getByRole("button", { name: "Toggle color theme" });
 
+  // Start with Playwright's fresh storage. openPortfolio seeds a saved theme.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await page.evaluate(
-    (storageKey) => window.localStorage.removeItem(storageKey),
-    themeConfig.storageKey,
-  );
-  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", defaultTheme);
 
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-theme",
-    themeConfig.defaultTheme,
-  );
-  await page.getByRole("button", { name: "Toggle color theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-theme",
-    persistedTheme,
-  );
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (storageKey) => localStorage.getItem(storageKey),
-        themeConfig.storageKey,
-      ),
-    )
-    .toBe(persistedTheme);
+  for (const theme of [opposite, defaultTheme]) {
+    await toggle.click();
+    await expect(root).toHaveAttribute("data-theme", theme);
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), storageKey),
+    ).toBe(theme);
 
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-theme",
-    persistedTheme,
-  );
-
-  await page.getByRole("button", { name: "Toggle color theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-theme",
-    themeConfig.defaultTheme,
-  );
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-theme",
-    themeConfig.defaultTheme,
-  );
+    await page.reload();
+    await expect(toggle).toBeEnabled();
+    await expect(root).toHaveAttribute("data-theme", theme);
+  }
 });
 
 test("keeps project and contact destinations explicit", async ({ page }) => {

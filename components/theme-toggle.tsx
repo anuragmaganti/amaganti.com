@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { themeConfig, type PortfolioTheme } from "@/config/visual";
 
@@ -55,7 +55,9 @@ function getRevealGeometry(button: HTMLButtonElement | null) {
 }
 
 export function ThemeToggle() {
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The button is prerendered before the lazy portfolio bundle loads.
+  // React attaches the ref at commit, when the click handler is ready.
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const transitionInProgress = useRef(false);
 
   const toggleTheme = async () => {
@@ -88,9 +90,8 @@ export function ThemeToggle() {
     try {
       const transition = transitionDocument.startViewTransition(updateTheme);
       await transition.ready;
-      const { duration, originXPercent, originYPercent } = getRevealGeometry(
-        buttonRef.current,
-      );
+      const { duration, originXPercent, originYPercent } =
+        getRevealGeometry(button);
       const revealOrigin = `${originXPercent}% ${originYPercent}%`;
 
       const reveal = document.documentElement.animate(
@@ -117,7 +118,8 @@ export function ThemeToggle() {
 
   return (
     <button
-      ref={buttonRef}
+      ref={setButton}
+      disabled={button === null}
       className="theme-toggle"
       type="button"
       aria-label="Toggle color theme"

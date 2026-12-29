@@ -232,11 +232,15 @@ a {
   box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
 }
 
-.theme-toggle:is(:hover, :focus-visible) {
+.theme-toggle:disabled {
+  cursor: default;
+}
+
+.theme-toggle:enabled:is(:hover, :focus-visible) {
   color: var(--control-ink);
 }
 
-.theme-toggle:active::before {
+.theme-toggle:enabled:active::before {
   background: var(--control-hover);
 }
 
